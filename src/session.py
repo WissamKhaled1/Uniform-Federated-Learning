@@ -29,9 +29,10 @@ from src.splits import PlainStop
 
 RESULT_COLUMNS = (
     ["tail_share_percent", "tail_share_note"]
-    + [f"test_{name}" for name in scoring.SCORES] + [f"val_{name}" for name in scoring.SCORES]
-    + ["not_flat", "diverged", "rounds_trained", "seconds", "commit_id", "quick_test",
-       "finished_at"]
+    + [f"{prefix}_{name}" for prefix in ("test", "val", "early_test", "early_val")
+       for name in scoring.SCORES]
+    + ["not_flat", "diverged", "rounds_trained", "runs_together", "seconds", "commit_id",
+       "quick_test", "finished_at"]
 )
 RUN_COLUMNS = ["run_id", "experiment", *experiments.SETTING_NAMES, *RESULT_COLUMNS]
 CURVE_COLUMNS = ["run_id", "round", *scoring.SCORES]
@@ -39,6 +40,7 @@ ERROR_COLUMNS = ["time", "run_id", "experiment", "error", "settings", "details"]
 SPLIT_COLUMNS = ["split", "group", "change", "tail_share_weighted_percent",
                  "tail_share_uniform_percent", "tail_classes"]
 MAX_FAILURES_IN_A_ROW = 3
+SECONDS_BETWEEN_BACKUPS = 20 * 60
 
 
 @dataclass
@@ -48,7 +50,7 @@ class State:
     mode: str                       # "A", "B", "C", "combine" or "custom"
     experiments: list
     seeds: list
-    rounds: int                     # None, or a number that replaces E0's choice
+    rounds: int                     # None, or a number that replaces the default rounds
     learning_rate: float            # None, or a number that replaces E0's choice
     quick: bool
     auto_download: bool
@@ -66,7 +68,8 @@ class State:
     random_splits: list = field(default_factory=list)
     datasets: dict = field(default_factory=dict)
     splits: dict = field(default_factory=dict)
-    speeds: dict = field(default_factory=dict)       # kind of run -> seconds per round
+    speeds: dict = field(default_factory=dict)       # kind of group -> seconds it took
+    last_backup: float = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -206,15 +209,13 @@ def load_choices(state):
     makes_own_choice = "E0" in state.experiments and state.mode != "combine"
     source = state.folder if makes_own_choice else state.repo / "results" / "session_A"
     settings = read_json(source / "chosen_settings.json")
-    state.chosen.update({name: settings[name] for name in ("learning_rate", "rounds")
-                         if name in settings})
+    if "learning_rate" in settings:
+        state.chosen["learning_rate"] = settings["learning_rate"]
     if state.quick and not makes_own_choice:
-        for name in ("learning_rate", "rounds"):
-            state.chosen.setdefault(name, experiments.PLACEHOLDER_CHOICES[name])
+        state.chosen.setdefault("learning_rate", experiments.PLACEHOLDER_CHOICES["learning_rate"])
 
-    both_replaced = state.rounds is not None and state.learning_rate is not None
     may_continue = (state.quick or makes_own_choice
-                    or (state.mode in ("custom", "combine") and both_replaced))
+                    or (state.mode in ("custom", "combine") and state.learning_rate is not None))
     if not settings and not may_continue:
         raise PlainStop("The file results/session_A/chosen_settings.json is not in the GitHub "
                         "repo. Run session A first, unzip its results, upload the folder "
@@ -222,10 +223,8 @@ def load_choices(state):
 
 
 def choices(state):
-    """The choices to use now: E0's values, unless the first cell replaces them."""
-    current = dict(state.chosen)
-    if state.rounds is not None:
-        current["rounds"] = int(state.rounds)
+    """The choices to use now: E0's learning rate, unless the first cell replaces it."""
+    current = {**state.chosen, "rounds": int(state.rounds or experiments.DEFAULT_ROUNDS)}
     if state.learning_rate is not None:
         current["learning_rate"] = float(state.learning_rate)
     return current
@@ -267,7 +266,7 @@ def show_plan(state):
     for experiment, new in all_new_runs(state).items():
         current = experiments.with_placeholders(choices(state))
         needed = experiments.without_repeats(planned_runs(state, experiment, current))
-        seconds = sum(experiments.rough_seconds(run.settings) for run in new)
+        seconds = sum(experiments.rough_seconds(group) for group in experiments.make_groups(new))
         rows.append({"Experiment": experiment, "What it tests": experiments.EXPERIMENTS[experiment],
                      "Runs needed": len(needed), "Still to do": len(new),
                      "Estimated time": "seconds each" if state.quick else time_text(seconds),
@@ -280,9 +279,6 @@ def show_plan(state):
         return
     print(f"In total {total} runs, roughly {time_text(table['seconds'].sum())} on a T4 GPU, "
           "plus some minutes for the data.")
-    if choices(state).get("rounds") is None:
-        print("This estimate assumes 200 rounds. E0 may choose 400, which takes about twice as "
-              "long for the experiments after it.")
     print(f"Training stops by itself after {time_text(state.time_limit)}, and nothing is lost.")
 
 
@@ -314,7 +310,7 @@ def start(repo_folder, start_time, session, chosen_experiments, seeds, rounds, l
     load_choices(state)
     load_random_splits(state)
     if rounds is not None or learning_rate is not None:
-        print("ROUNDS or LEARNING_RATE replaces the choice of E0. Use the same values in every "
+        print("You changed ROUNDS or LEARNING_RATE. Use the same values in every "
               "session and in combine, or the results will not fit together.")
     if mode == "combine":
         show_combined_folders(state)
@@ -415,35 +411,53 @@ class LiveDisplay:
     """One small table that is replaced in place, so the page does not fill up."""
 
     def __init__(self, state, n_runs):
-        self.state, self.n_runs, self.run_number = state, n_runs, 0
-        self.run, self.seconds_after_this_run, self.run_started = None, 0, 0
+        self.state, self.n_runs, self.n_begun = state, n_runs, 0
+        self.group, self.seconds_after_this_group, self.group_started = [], 0, 0
         self.handle = display(HTML("Starting ..."), display_id=True)
 
-    def begin(self, run, seconds_after_this_run):
-        self.run, self.run_started = run, time.time()
-        self.run_number += 1
-        self.seconds_after_this_run = seconds_after_this_run
-        self.update(0, run.settings["rounds"], None)
+    def begin(self, group, seconds_after_this_group):
+        self.group, self.group_started = group, time.time()
+        self.n_begun += len(group)
+        self.seconds_after_this_group = seconds_after_this_group
+        self.update(0, group[0].settings["rounds"], None)
+
+    def values_of(self, name):
+        """All different values of one setting in this group, in a short text."""
+        values = list(dict.fromkeys(str(run.settings[name]) for run in self.group))
+        return ", ".join(values) if len(values) <= 6 else f"{len(values)} different values"
+
+    def score_text(self, scores, name):
+        """Average score of the weighted and of the uniform runs in this group."""
+        if scores is None:
+            return "-"
+        parts = []
+        for beta, method in ((1.0, "weighted"), (0.0, "uniform")):
+            values = [score[name] for run, score in zip(self.group, scores)
+                      if run.settings["beta"] == beta]
+            if values:
+                parts.append(f"{method} {np.mean(values):.1f}%")
+        return ", ".join(parts) or "-"
 
     def update(self, round_number, rounds, scores):
-        settings = self.run.settings
-        left = expected_seconds(self.state, settings) - (time.time() - self.run_started)
-        left = max(left, 0) + self.seconds_after_this_run
-        beta = {1.0: "1 (weighted)", 0.0: "0 (uniform)"}.get(settings["beta"],
-                                                          f"{settings['beta']:g}")
+        left = expected_seconds(self.state, self.group) - (time.time() - self.group_started)
+        left = max(left, 0) + self.seconds_after_this_group
+        experiment = self.group[0].experiment
+        first = self.n_begun - len(self.group) + 1
+        numbers = f"{first} to {self.n_begun}" if len(self.group) > 1 else str(first)
         lines = {
-            "Experiment": f"{self.run.experiment}: {experiments.EXPERIMENTS[self.run.experiment]}",
-            "Scenario": f"{settings['scenario']} ({settings['dataset']})",
-            "Algorithm": settings["algorithm"],
-            "Beta": beta,
-            "Seed": settings["seed"],
-            "Run": f"{self.run_number} of {self.n_runs}",
+            "Experiment": f"{experiment}: {experiments.EXPERIMENTS[experiment]}",
+            "Runs now training": f"{numbers} of {self.n_runs}",
+            "Dataset": self.values_of("dataset"),
+            "Scenario": self.values_of("scenario"),
+            "Algorithm": self.values_of("algorithm"),
+            "Beta (1 weighted, 0 uniform)": self.values_of("beta"),
+            "Seed": self.values_of("seed"),
             "Round": f"{round_number} of {rounds}",
         }
         for name, label in (("tail_f1", "Validation tail F1"),
                             ("head_recall", "Validation head recall"),
                             ("overall_accuracy", "Validation overall accuracy")):
-            lines[label] = "-" if scores is None else f"{scores[name]:.1f}%"
+            lines[label] = self.score_text(scores, name)
         lines["Time used"] = f"{time_text(time_used(self.state))} (limit " \
                              f"{time_text(self.state.time_limit)})"
         lines["Time left"] = "very little" if self.state.quick else \
@@ -455,49 +469,50 @@ class LiveDisplay:
         self.handle.update(HTML(f"{title}<table>{rows}</table>"))
 
 
-def measured_seconds(state, settings):
-    """Expected time of a run, judged by similar finished runs. None if there are none."""
-    speeds = state.speeds.get(experiments.similar_runs_key(settings))
-    return float(np.median(speeds[-5:])) * settings["rounds"] if speeds else None
+def measured_seconds(state, group):
+    """Expected time of a group, judged by similar finished groups. None if there are none."""
+    speeds = state.speeds.get(experiments.speed_key(group))
+    return float(np.median(speeds[-5:])) if speeds else None
 
 
-def expected_seconds(state, settings):
-    measured = measured_seconds(state, settings)
-    return experiments.rough_seconds(settings) if measured is None else measured
+def expected_seconds(state, group):
+    measured = measured_seconds(state, group)
+    return experiments.rough_seconds(group) if measured is None else measured
 
 
-def remember_speed(state, run):
-    row = state.results[run.run_id]
-    if row["seconds"] and row["rounds_trained"]:
-        key = experiments.similar_runs_key(run.settings)
-        state.speeds.setdefault(key, []).append(row["seconds"] / row["rounds_trained"])
+def expected_for_runs(state, runs):
+    return sum(expected_seconds(state, group) for group in experiments.make_groups(runs))
 
 
-def fits_in_time(state, run):
-    """Do not start a run that is expected to end after the time limit."""
+def fits_in_time(state, group):
+    """Do not start a group that is expected to end after the time limit."""
     seconds_left = state.time_limit - time_used(state)
-    measured = measured_seconds(state, run.settings)
+    measured = measured_seconds(state, group)
     return seconds_left > 0 and (state.quick or measured is None or measured <= seconds_left)
 
 
-def save_run(state, run, output):
-    """Save one finished run. runs.csv comes last, because it marks the run as finished."""
-    split = split_for(state, run.settings)
-    tail_share, note = influence.tail_share_of_run(run.settings, split["table"], split["tails"])
-    row = {"run_id": run.run_id, "experiment": run.experiment, **run.settings,
-           "tail_share_percent": tail_share, "tail_share_note": note, **output["results"],
-           "commit_id": state.commit_id, "quick_test": state.quick,
-           "finished_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+def save_group(state, group, outputs):
+    """Save finished runs. runs.csv comes last, because it marks the runs as finished."""
+    rows, curve_rows = [], []
+    for run, output in zip(group, outputs):
+        split = split_for(state, run.settings)
+        tail_share, note = influence.tail_share_of_run(run.settings, split["table"],
+                                                       split["tails"])
+        rows.append({"run_id": run.run_id, "experiment": run.experiment, **run.settings,
+                     "tail_share_percent": tail_share, "tail_share_note": note,
+                     **output["results"], "commit_id": state.commit_id,
+                     "quick_test": state.quick,
+                     "finished_at": time.strftime("%Y-%m-%d %H:%M:%S")})
+        curve_rows += [{"run_id": run.run_id, **check} for check in output["curve"]]
+        if output["test_matrices"]:
+            state.matrices[run.run_id] = np.stack(output["test_matrices"]).astype(np.int32)
 
-    append_rows(state.folder / "curves.csv",
-                [{"run_id": run.run_id, **check} for check in output["curve"]], CURVE_COLUMNS)
-    if output["test_matrices"]:
-        state.matrices[run.run_id] = np.stack(output["test_matrices"]).astype(np.int32)
-        save_matrices(state)
-    append_rows(state.folder / "runs.csv", [row], RUN_COLUMNS)
-    state.curves[run.run_id] = {check["round"]: check for check in output["curve"]}
-    state.results[run.run_id] = row
-    remember_speed(state, run)
+    append_rows(state.folder / "curves.csv", curve_rows, CURVE_COLUMNS)
+    save_matrices(state)
+    append_rows(state.folder / "runs.csv", rows, RUN_COLUMNS)
+    for run, output, row in zip(group, outputs, rows):
+        state.curves[run.run_id] = {check["round"]: check for check in output["curve"]}
+        state.results[run.run_id] = row
 
 
 def save_matrices(state):
@@ -522,12 +537,20 @@ def make_choices(state, experiment, runs):
         return
     path = state.folder / "chosen_tuning.json"
     chosen = read_json(path)
-    if experiment == "E11 trial" and "cnn_learning_rate" not in state.chosen:
+    if experiment == "E11 trial" and "e11_learning_rate" not in state.chosen:
         best, averages = scoring.pick_best(runs, state.results, lambda s: s["learning_rate"])
         if best is not None:
-            chosen["cnn_learning_rate"] = best
-            chosen["cnn_scores"] = averages
-            print(f"E11 will use learning rate {best}.")
+            tail_recall = scoring.best_tail_recall(runs, state.results, best)
+            chosen["e11_scores"] = averages
+            chosen["e11_trial_tail_recall"] = tail_recall
+            if tail_recall >= scoring.LEARNED_TAIL_RECALL or state.quick:
+                chosen["e11_learning_rate"] = best
+                print(f"E11 will use learning rate {best}.")
+            else:
+                print(f"E11 will not start. After {experiments.E11_TRIAL_ROUNDS} rounds the small "
+                      f"CNN finds only {tail_recall:.1f}% of the tail images, even with its better "
+                      "averaging method. The full runs could then not compare the two methods. "
+                      "Running this again will not help. Please tell the coding agent.")
     if experiment == "E7 tuning":
         for algorithm in experiments.TUNING_VALUES:
             if algorithm in state.chosen:
@@ -548,25 +571,33 @@ def make_choices(state, experiment, runs):
 
 
 def make_e0_choices(state, runs):
-    """Choose the learning rate and the number of rounds. A saved choice never changes."""
+    """Choose the learning rate. A saved choice never changes."""
     path = state.folder / "chosen_settings.json"
     if path.exists():
         return
     best, averages = scoring.pick_best(runs, state.results, lambda s: s["learning_rate"])
     if best is None:
         return
-    curves = {name: list(points.values()) for name, points in state.curves.items()}
-    rounds, changes = scoring.pick_rounds(runs, curves, best)
     n_failed = sum(run.run_id not in state.results for run in runs)
     write_json(path, {
-        "learning_rate": best, "rounds": rounds,
-        "average_validation_accuracy_per_learning_rate": averages,
-        "tail_f1_change_before_round_200": changes, "failed_runs": n_failed,
+        "learning_rate": best,
+        "average_validation_accuracy_per_learning_rate": averages, "failed_runs": n_failed,
     })
-    state.chosen.update(learning_rate=best, rounds=rounds)
-    print(f"E0 chose learning rate {best} and {rounds} rounds.")
+    state.chosen["learning_rate"] = best
+    print(f"E0 chose learning rate {best}.")
     if n_failed:
         print(f"Note: {n_failed} runs of E0 failed, so this choice uses the others only.")
+
+
+def train_and_save(state, group, live):
+    """Train one group side by side and save its results."""
+    settings = [run.settings for run in group]
+    started = time.time()
+    outputs = training.train_group(settings, state.datasets[settings[0]["dataset"]],
+                                   [split_for(state, one) for one in settings], state.quick,
+                                   live.update)
+    save_group(state, group, outputs)
+    state.speeds.setdefault(experiments.speed_key(group), []).append(time.time() - started)
 
 
 def train_experiment(state, experiment, live, later_seconds, failures_in_a_row):
@@ -575,37 +606,41 @@ def train_experiment(state, experiment, live, later_seconds, failures_in_a_row):
     Returns the number of failures in a row, and the reason to stop (or None).
     """
     runs = planned_runs(state, experiment, choices(state))
-    new_runs = experiments.without_repeats(runs, state.results)
-    for run in runs:
-        if run.run_id in state.results:
-            remember_speed(state, run)
-
-    for number, run in enumerate(new_runs):
-        if not fits_in_time(state, run):
+    groups = experiments.make_groups(experiments.without_repeats(runs, state.results))
+    trained_something = bool(groups)
+    while groups:
+        group = groups.pop(0)
+        if not fits_in_time(state, group):
             return failures_in_a_row, "the time limit is reached"
-        later = later_seconds + sum(expected_seconds(state, other.settings)
-                                    for other in new_runs[number + 1:])
-        live.begin(run, later)
+        live.begin(group, later_seconds + sum(expected_seconds(state, other)
+                                              for other in groups))
         try:
-            output = training.train_run(run.settings, state.datasets[run.settings["dataset"]],
-                                        split_for(state, run.settings), state.quick, live.update)
-            save_run(state, run, output)
+            train_and_save(state, group, live)
             failures_in_a_row = 0
         except KeyboardInterrupt:
             return failures_in_a_row, "you stopped the cell"
         except Exception as error:
-            save_error(state, run, error)
-            failures_in_a_row += 1
-            print(f"A run of {experiment} failed: {type(error).__name__}: {error}")
             if state.device == "cuda":
                 torch.cuda.empty_cache()
+            if len(group) > 1:
+                # Try the runs of this group one by one, so that one bad run cannot stop others.
+                print(f"A group of {len(group)} runs of {experiment} failed "
+                      f"({type(error).__name__}: {error}). Its runs are now tried one by one.")
+                live.n_begun -= len(group)
+                groups = [[run] for run in group] + groups
+                continue
+            save_error(state, group[0], error)
+            failures_in_a_row += 1
+            print(f"A run of {experiment} failed: {type(error).__name__}: {error}")
             if failures_in_a_row == MAX_FAILURES_IN_A_ROW:
                 return failures_in_a_row, "three runs in a row failed"
+        if groups and time.time() - state.last_backup > SECONDS_BETWEEN_BACKUPS:
+            backup(state, f"during_{experiment}")
 
     if experiment in experiments.TRIAL_EXPERIMENTS:
         make_choices(state, experiment, runs)
-    if new_runs:
-        backup(state, experiment)
+    if trained_something:
+        backup(state, f"after_{experiment}")
     return failures_in_a_row, None
 
 
@@ -619,6 +654,7 @@ def train(state):
         print("All runs of this session are already finished.")
         return
     live = LiveDisplay(state, sum(len(runs) for runs in expected.values()))
+    state.last_backup = time.time()
     n_before, failures, reason = len(state.results), 0, None
     for place, experiment in enumerate(state.experiments):
         missing = experiments.missing_choice(experiment, choices(state))
@@ -628,10 +664,9 @@ def train(state):
         # Choices may have changed the later runs, so list them again.
         later = all_new_runs(state, state.experiments[place + 1:]) \
             if place + 1 < len(state.experiments) else {}
-        later_seconds = sum(expected_seconds(state, run.settings)
-                            for runs in later.values() for run in runs)
+        later_seconds = sum(expected_for_runs(state, runs) for runs in later.values())
         n_this = len(all_new_runs(state, [experiment])[experiment])
-        live.n_runs = live.run_number + n_this + sum(len(runs) for runs in later.values())
+        live.n_runs = live.n_begun + n_this + sum(len(runs) for runs in later.values())
         failures, reason = train_experiment(state, experiment, live, later_seconds, failures)
         if reason:
             break
@@ -643,7 +678,11 @@ def show_training_summary(state, n_done, reason):
     print(f"\nFinished {n_done} runs in this session. Time used: {time_text(time_used(state))}.")
     if reason:
         print(f"Training stopped because {reason}. {n_left} runs are left.")
-        if not state.quick:
+        e11_cannot_learn = ("e11_trial_tail_recall" in state.chosen
+                            and "e11_learning_rate" not in state.chosen)
+        if e11_cannot_learn:
+            print("The trial results are saved. Continue with cells 4 and 5.")
+        elif not state.quick:
             print("Nothing is lost. Continue with cells 4 and 5, upload the results to GitHub, "
                   "and run the same session again to do the rest.")
     # A run that failed earlier but worked this time no longer counts.
@@ -677,7 +716,7 @@ def show_results(state):
         return
     figures.show_everything(runs_by_experiment, state.results, state.random_splits,
                             state.folder, state.quick,
-                            homes=home_experiments(state, current))
+                            homes=home_experiments(state, current), curves=state.curves)
 
 
 def home_experiments(state, current):
@@ -703,7 +742,7 @@ def save_combined_files(state):
                read_json(state.repo / "results" / "session_A" / "chosen_settings.json"))
     write_json(state.folder / "chosen_tuning.json",
                {name: value for name, value in state.chosen.items()
-                if name not in ("learning_rate", "rounds")})
+                if name != "learning_rate"})
 
 
 # ---------------------------------------------------------------------------
@@ -726,18 +765,18 @@ def zip_base_name(state):
     return "combined_results" if state.mode == "combine" else f"session_{state.mode}_results"
 
 
-def backup(state, experiment):
-    """Save and download a zip after every experiment. A problem here never stops training."""
+def backup(state, moment):
+    """Save and download a zip, for example "after_E1". A problem here never stops training."""
+    state.last_backup = time.time()
     try:
-        path = make_zip(state, f"{zip_base_name(state)}_backup_after_"
-                               f"{experiment.replace(' ', '_')}.zip")
+        path = make_zip(state, f"{zip_base_name(state)}_backup_{moment.replace(' ', '_')}.zip")
         if state.auto_download and in_colab():
             download_while_running(path)
         else:
             print(f"Backup saved: {path}")
     except Exception as error:
-        print(f"The backup after {experiment} did not work ({error}). Training continues, and "
-              "the results are still saved in this Colab session.")
+        print(f"The backup {moment} did not work ({error}). Training continues, and the results "
+              "are still saved in this Colab session.")
 
 
 def download_while_running(path):

@@ -43,6 +43,34 @@ def client_weights(sizes, beta):
     return raw / raw.sum()
 
 
+# The values recommended by the authors of FedDisco (Ye et al., ICML 2023).
+DISCO_A, DISCO_B = 0.5, 0.1
+
+
+def disco_weights(base_weights, table):
+    """FedDisco: less say for clients whose class mix is far from an equal mix.
+
+    new weight = base weight - 0.5 * distance + 0.1, and never below 0. The distance is the
+    KL divergence between the client's class mix and an equal mix, divided by the sum of the
+    distances of all clients, as in the authors' own code.
+    """
+    mix = table / table.sum(axis=1, keepdims=True)
+    # A class without images adds nothing to the distance.
+    distances = (mix * np.log(np.where(mix > 0, mix, 1) * table.shape[1])).sum(axis=1)
+    if distances.sum() > 0:
+        distances = distances / distances.sum()
+    raw = np.maximum(base_weights - DISCO_A * distances + DISCO_B, 0)
+    return raw / raw.sum() if raw.sum() > 0 else base_weights
+
+
+def weights_of_run(settings, table, beta=None):
+    """How much say each client gets. table holds only the clients that take part."""
+    weights = client_weights(table.sum(axis=1), settings["beta"] if beta is None else beta)
+    if settings["algorithm"] == "FedDisco":
+        weights = disco_weights(weights, table)
+    return weights
+
+
 def local_steps(sizes, local_kind, local_amount, batch_size):
     """Number of training updates each client makes in one round."""
     sizes = np.asarray(sizes)
@@ -76,7 +104,7 @@ def shares_for_settings(settings, table, beta=None, clients=None, multipliers=No
     if clients is not None:
         table = table[clients]
     sizes = table.sum(axis=1)
-    weights = client_weights(sizes, settings["beta"] if beta is None else beta)
+    weights = weights_of_run(settings, table, beta)
     if settings["algorithm"] == "FedNova":
         # FedNova cancels the effect of taking more steps, so steps are left out.
         steps = np.ones(len(sizes))
@@ -111,6 +139,12 @@ def loss_multipliers(settings, table):
     if settings["algorithm"] == "Class-balanced loss":
         return class_balanced_multipliers(table)
     return None
+
+
+def multipliers_per_client(settings, table):
+    """The loss multipliers as a table with one row per client. None means no change."""
+    multipliers = loss_multipliers(settings, table)
+    return None if multipliers is None else np.tile(multipliers, (len(table), 1))
 
 
 def fedlc_margins(settings, table):

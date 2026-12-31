@@ -1,7 +1,9 @@
-"""The ten safety checks of section 11. Cell 2 runs them every time.
+"""The eleven safety checks of section 11. Cell 2 runs them every time.
 
 They use small made-up data, plus the real splits when these are loaded.
 """
+
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -35,13 +37,20 @@ def starting_params(settings, device):
     return training.get_params(training.starting_model(settings, 10).to(device))
 
 
+def train_clients(settings, params, features, labels, batches):
+    """Train the clients of one run together, all starting from the same model."""
+    n_clients = batches.shape[1]
+    rates = torch.full((n_clients,), settings["learning_rate"], device=labels.device)
+    return training.train_together(training.one_copy_per_client(params, n_clients), features,
+                                   labels, batches, rates, settings["weight_decay"])
+
+
 def one_round(settings, params, features, labels, split, round_number, server=None):
     """One full round with the same functions that real runs use."""
     clients = influence.pick_clients(settings, round_number)
-    weights = influence.client_weights(split["sizes"][clients], settings["beta"])
+    weights = influence.weights_of_run(settings, split["table"][clients])
     batches, steps = training.make_round_batches(settings, split["images"], clients, round_number)
-    client_params = training.train_together(params, features, labels, batches,
-                                            settings["learning_rate"], settings["weight_decay"])
+    client_params = train_clients(settings, params, features, labels, batches)
     server = server or training.Server(settings, params)
     return server.combine(params, client_params, weights, steps)
 
@@ -111,7 +120,7 @@ def check_2_tables(context):
 def check_3_same_large_clients(context):
     """Strong Focus and Distributed Tails give the large clients the same images"""
     candidates = made_up_candidates()
-    for seed in (*experiments.SIX_SEEDS, *experiments.TRIAL_SEEDS):
+    for seed in (*experiments.TEN_SEEDS, *experiments.TRIAL_SEEDS):
         first, second = [
             splits.make_split(experiments.make_settings(DEFAULTS, scenario, seed, 1.0), candidates)
             for scenario in ("Strong Focus", "Distributed Tails")]
@@ -122,9 +131,9 @@ def check_3_same_large_clients(context):
 
 
 def check_4_tail_share(context):
-    """Tail share in Strong Focus is 3.0%, 6.8%, 6.2% and 15.1%"""
-    expected = {("One epoch", 1.0): 3.0, ("One epoch", 0.0): 6.8,
-                ("8 fixed steps", 1.0): 6.2, ("8 fixed steps", 0.0): 15.1}
+    """Tail share in Strong Focus is 2.0%, 6.5%, 6.2% and 27.4%"""
+    expected = {("One epoch", 1.0): 2.0, ("One epoch", 0.0): 6.5,
+                ("8 fixed steps", 1.0): 6.2, ("8 fixed steps", 0.0): 27.4}
     for (part, beta), percent in expected.items():
         settings = experiments.make_settings(DEFAULTS, "Strong Focus", 1, beta,
                                              **experiments.LOCAL_KINDS[part])
@@ -159,8 +168,8 @@ def check_6_one_full_step(context):
     for beta in experiments.BOTH_BETAS:
         results = []
         for scenario in ("Strong Focus", "Distributed Tails"):
-            # A batch size of 865 puts all images of the largest client into one batch.
-            settings = experiments.make_settings(DEFAULTS, scenario, 1, beta, batch_size=865)
+            # A batch size of 1,000 puts all images of the largest client into one batch.
+            settings = experiments.make_settings(DEFAULTS, scenario, 1, beta, batch_size=1000)
             split = splits.make_split(settings, made_up_candidates())
             params = starting_params(settings, device)
             results.append(one_round(settings, params, features, labels, split, 1))
@@ -178,9 +187,9 @@ def check_7_together_or_alone(context):
         batches, _ = training.make_round_batches(settings, split["images"], range(13), 1)
         model = training.starting_model(settings, 10).to(device)
         params = training.get_params(model)
-        rates = settings["learning_rate"], settings["weight_decay"]
-        together = training.train_together(params, features, labels, batches, *rates)
-        alone = training.train_one_by_one(model, params, features, labels, batches, *rates)
+        together = train_clients(settings, params, features, labels, batches)
+        alone = training.train_one_by_one(model, params, features, labels, batches,
+                                          settings["learning_rate"], settings["weight_decay"])
         difference = largest_difference(together, alone)
         require(difference < TOLERANCE, f"With {part}, the results differ by {difference:.6f}.")
 
@@ -201,15 +210,10 @@ def check_8_swap(context):
 
 def check_9_run_counts(context):
     """The run list gives the counts of section 10"""
-    expected_200 = experiments.EXPECTED_NEW_RUNS
-    expected_400 = {**expected_200, "E6": experiments.EXPECTED_NEW_RUNS_E6_AT_400}
-    for rounds, expected in ((200, expected_200), (400, expected_400)):
-        found = experiments.count_new_runs({**DEFAULTS, "rounds": rounds},
-                                           context["random_splits"])
-        for experiment, count in expected.items():
-            require(found[experiment] == count,
-                    f"{experiment} has {found[experiment]} new runs at {rounds} rounds and not "
-                    f"{count}.")
+    found = experiments.count_new_runs(DEFAULTS, context["random_splits"])
+    for experiment, count in experiments.EXPECTED_NEW_RUNS.items():
+        require(found[experiment] == count,
+                f"{experiment} has {found[experiment]} new runs and not {count}.")
 
 
 def check_10_same_start(context):
@@ -231,9 +235,35 @@ def check_10_same_start(context):
             "The batches differ.")
 
 
+def check_11_side_by_side(context):
+    """Runs that train side by side give the same results as runs that train alone"""
+    features, labels = made_up_features(20_000, context["device"])
+    made_up = SimpleNamespace(
+        features=features, label_rows=labels, n_classes=10, rows=lambda ids: ids,
+        validation_ids=np.arange(0, 20_000, 50), test_ids=np.arange(25, 20_000, 50))
+    # Different splits, seeds, betas, algorithms, learning rates and numbers of steps.
+    runs = [experiments.make_settings(DEFAULTS, scenario, seed, beta, rounds=3, **changes)
+            for scenario, seed, beta, changes in (
+                ("Strong Focus", 11, 1.0, {}),
+                ("Tail on Large", 12, 0.0, {"algorithm": "FedLC", "algorithm_setting": 2.0}),
+                ("Strong Focus", 11, 0.0, {"size_ratio": 2, "learning_rate": 0.3}),
+                ("Distributed Tails", 13, 1.0, {"class_influence": "uniform"}),
+                ("Strong Focus", 11, 0.0, {"clients_per_round": 3, "picking": "small often"}))]
+    run_splits = [splits.make_split(settings, made_up_candidates()) for settings in runs]
+    together = training.train_group(runs, made_up, run_splits)
+    for settings, split, result in zip(runs, run_splits, together):
+        alone = training.train_group([settings], made_up, [split])[0]
+        for name, value in alone["results"].items():
+            if name.startswith(("val_", "test_")):
+                # Rounding can move a few images across a class border, but not more.
+                require(abs(value - result["results"][name]) <= 1,
+                        f"The score {name} is {result['results'][name]:.2f} side by side and "
+                        f"{value:.2f} alone.")
+
+
 ALL_CHECKS = (check_1_images, check_2_tables, check_3_same_large_clients, check_4_tail_share,
               check_5_equal_clients, check_6_one_full_step, check_7_together_or_alone,
-              check_8_swap, check_9_run_counts, check_10_same_start)
+              check_8_swap, check_9_run_counts, check_10_same_start, check_11_side_by_side)
 
 
 def run_all(random_splits, datasets, real_splits, device):

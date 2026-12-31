@@ -12,6 +12,7 @@ from IPython.display import HTML, display
 from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 
 from src import experiments, scoring
+from src.splits import LOWERS_TO, RAISES_FROM
 
 QUICK_TEXT = "QUICK TEST: numbers mean nothing"
 INK, GREY, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
@@ -30,6 +31,7 @@ VERSION_STYLE = {
     "C": (AQUA, "C: weighted, influence of uniform"),
     "D": (YELLOW, "D: uniform, influence of weighted"),
 }
+AVERAGING_NAMES = {1.0: "Weighted averaging", 0.0: "Uniform averaging"}
 BLUE_SCALE = LinearSegmentedColormap.from_list("blues", ["#ffffff", "#9dc8f7", BLUE, "#0e3d7e"])
 RED_TO_BLUE = LinearSegmentedColormap.from_list("red_to_blue", [RED, "#efefef", BLUE])
 GAIN_AXIS = "Gain in tail F1 (points)\nabove 0: uniform wins"
@@ -134,11 +136,12 @@ def show_client_grids(data, example_splits):
 class Output:
     """Saves and shows tables and figures, and marks everything of a quick test."""
 
-    def __init__(self, folder, quick, results, homes):
+    def __init__(self, folder, quick, results, homes, curves):
         self.figures, self.tables = Path(folder) / "figures", Path(folder) / "tables"
         self.figures.mkdir(exist_ok=True)
         self.tables.mkdir(exist_ok=True)
         self.quick, self.results, self.homes = quick, results, homes
+        self.curves = curves          # run ID -> {round: validation scores}
 
     def missing_text(self, runs):
         """Say which runs a figure still misses, and which session makes them."""
@@ -189,11 +192,11 @@ class Output:
 # Building blocks for figures
 # ---------------------------------------------------------------------------
 
-def tail_gains(gains, **wanted):
+def tail_gains(gains, measure="Tail F1", **wanted):
     """The rows of the gain table about tail F1, for example with scenario='Strong Focus'."""
     if gains.empty:
         return gains
-    rows = gains[gains["measure"] == "Tail F1"]
+    rows = gains[gains["measure"] == measure]
     for column, value in wanted.items():
         rows = rows[rows[column] == value]
     return rows
@@ -278,23 +281,29 @@ def figure_e1(runs, gains, output, random_splits):
     output.figure(fig, "E1_beta", "E1: tail F1 for every way of weighting the clients", runs)
     output.table(scoring.pooled_table(runs, output.results), "E1_against_pooled_model",
                  "E1: tail F1 compared with the pooled model")
+    for part in experiments.LOCAL_KINDS:
+        curves_extra("E1", [run for run in runs if run.part == part], output, part)
 
 
 def figure_e2(runs, gains, output, random_splits):
-    """The central figure: gain against the change in tail share, one dot per split."""
+    """The central figure: gain against the change in tail share, one dot per split.
+
+    Every dot is the average over the repeats of that split.
+    """
     split_info = {f"split {int(row['split'])}": row for row in random_splits}
     rows = tail_gains(gains)
     fig, axis = plt.subplots(figsize=(7.5, 5), layout="constrained")
-    axis.axvspan(0.8, 1.2, color="#f3f3f3", zorder=0)
+    axis.axvspan(LOWERS_TO, RAISES_FROM, color="#f3f3f3", zorder=0)
     axis.axhline(0, color=GREY, linewidth=1)
     axis.axvline(1, color=GREY, linewidth=1)
+    not_counted = "Change too small, not counted"
     groups = {"Tail share predicts the winner": (BLUE, "o", [], []),
               "Tail share does not predict the winner": (ORANGE, "X", [], []),
-              "Change below 20%, not counted": ("#9c9c9c", "s", [], [])}
+              not_counted: ("#9c9c9c", "s", [], [])}
     for category, gain in zip(rows.get("category", []), rows.get("gain", [])):
         change = float(split_info[category]["change"])
-        if split_info[category]["group"] == "about equal":
-            name = "Change below 20%, not counted"
+        if split_info[category]["group"] == "in between":
+            name = not_counted
         elif np.sign(gain) == np.sign(change - 1):
             name = "Tail share predicts the winner"
         else:
@@ -306,7 +315,7 @@ def figure_e2(runs, gains, output, random_splits):
                      label=f"{name} ({len(x)})", zorder=3)
     axis.set_xscale("log")
     changes = [float(row["change"]) for row in random_splits]
-    marks = [m for m in (0.1, 0.2, 0.3, 0.5, 0.8, 1, 1.2, 2, 3, 5, 10)
+    marks = [m for m in (0.1, 0.2, 0.3, 0.5, 0.8, 1, 1.5, 2, 3, 5, 10)
              if min(changes) / 1.5 <= m <= max(changes) * 1.5]
     number_ticks(axis, marks)
     axis.set_xlabel("Tail share under uniform divided by tail share under weighted\n"
@@ -320,7 +329,7 @@ def figure_e2(runs, gains, output, random_splits):
 
 def figure_e3(runs, gains, output, random_splits):
     """Grid of gains: size ratio by focus."""
-    ratios, focuses = (1, 2, 4, 8), (0.3, 0.6, 0.8)
+    ratios, focuses = experiments.E3_RATIOS, experiments.E3_FOCUSES
     found = {row["category"]: row for _, row in tail_gains(gains).iterrows()}
     grid = np.full((len(focuses), len(ratios)), np.nan)
     fig, axis = plt.subplots(figsize=(7.5, 4), layout="constrained")
@@ -354,7 +363,7 @@ def figure_e4(runs, gains, output, random_splits):
     gain_lines(axis, gains, ("Strong Focus", "Tail on Large", "Proportional"),
                lambda category: int(category.split(":")[0]))
     axis.set_xscale("log")
-    number_ticks(axis, (3, 10, 20, 50), list(experiments.E4_LEVELS))
+    number_ticks(axis, (10, 20, 50, 100), list(experiments.E4_LEVELS))
     axis.set_xlabel("Images per head class : images per tail class")
     axis.set_ylabel(GAIN_AXIS)
     one_legend(fig, axis)
@@ -391,7 +400,7 @@ def figure_e5(runs, gains, output, random_splits):
 
 def figure_e6(runs, gains, output, random_splits):
     """Gain against the amount of local training, for versions A, B and C."""
-    titles = {"A": "A: same number of rounds (200)", "B": "B: same total training (used for P3)",
+    titles = {"A": "A: same number of rounds (200)", "B": "B: 3,200 steps in total (used for P3)",
               "C": "C: epochs, 200 rounds"}
     fig, axes = plt.subplots(1, 3, figsize=(12.5, 4.4), sharey=True, layout="constrained")
     for axis, (part, title) in zip(axes, titles.items()):
@@ -430,12 +439,17 @@ def figure_bars(name, file_name, title, extra=None):
                 axis.barh(places, rows["gain"], height=0.5, color=SCENARIO_STYLE[scenario][0],
                           xerr=interval_sizes(rows),
                           error_kw={"ecolor": INK, "elinewidth": 1, "capsize": 3})
+                early = tail_gains(gains, measure=scoring.EARLY_TAIL_F1, scenario=scenario)
+                axis.scatter(early["gain"], [categories.index(c) for c in early["category"]],
+                             marker="D", s=36, facecolor="white", edgecolor=INK, zorder=3,
+                             label="Gain after a quarter of the rounds")
             axis.axvline(0, color=GREY, linewidth=1)
             axis.set_title(scenario)
             axis.set_xlabel("Gain in tail F1 (points)\nright of 0: uniform wins")
             axis.grid(axis="x")
         axes[0, 0].set_yticks(range(len(categories)), categories)
         axes[0, 0].set_ylim(len(categories) - 0.4, -0.6)
+        one_legend(fig, axes)
         output.figure(fig, file_name, f"{name}: {title}", runs)
         if extra:
             extra(name, runs, output)
@@ -448,6 +462,40 @@ def pooled_extra(name, runs, output):
                  f"{name}: tail F1 compared with the pooled model")
 
 
+def curves_extra(name, runs, output, part=""):
+    """Tail F1 during training: one thin line per seed and a thick line for the average."""
+    scenarios = list(dict.fromkeys(run.settings["scenario"] for run in runs))
+    width = 5 if len(scenarios) <= 2 else 3.6
+    fig, axes = plt.subplots(1, len(scenarios), figsize=(width * len(scenarios), 4.2),
+                             sharey=True, layout="constrained", squeeze=False)
+    for axis, scenario in zip(axes[0], scenarios):
+        drawn = False
+        for beta, version in ((1.0, "A"), (0.0, "B")):
+            color, label = VERSION_STYLE[version][0], AVERAGING_NAMES[beta]
+            curves = [output.curves[run.run_id] for run in runs
+                      if run.settings["scenario"] == scenario and run.settings["beta"] == beta
+                      and run.run_id in output.results and run.run_id in output.curves]
+            if not curves:
+                continue
+            lines = pd.DataFrame([{number: check["tail_f1"] for number, check in curve.items()}
+                                  for curve in curves]).sort_index(axis=1).astype(float)
+            for _, line in lines.iterrows():
+                axis.plot(lines.columns, line, color=color, linewidth=0.8, alpha=0.4)
+            axis.plot(lines.columns, lines.mean(), color=color, label=label)
+            drawn = True
+        if not drawn:
+            empty_note(axis)
+        axis.set_title(scenario)
+        axis.set_xlabel("Round")
+        axis.grid(axis="y")
+    axes[0, 0].set_ylabel("Validation tail F1 (%)")
+    one_legend(fig, axes)
+    file_name, title = f"{name}_curves", f"{name}: tail F1 during training"
+    if part:
+        file_name, title = f"{file_name}_{part.replace(' ', '_')}", f"{title}, {part.lower()}"
+    output.figure(fig, file_name, title, runs)
+
+
 FIGURES = {
     "E1": figure_e1, "E2": figure_e2, "E3": figure_e3, "E4": figure_e4, "E5": figure_e5,
     "E6": figure_e6,
@@ -457,7 +505,8 @@ FIGURES = {
                       "gain of uniform averaging and number of clients"),
     "E10": figure_bars("E10", "E10_datasets", "gain of uniform averaging per dataset",
                        extra=pooled_extra),
-    "E11": figure_bars("E11", "E11_small_cnn", "gain of uniform averaging with a small CNN"),
+    "E11": figure_bars("E11", "E11_small_cnn", "gain of uniform averaging with a small CNN",
+                       extra=curves_extra),
 }
 
 
@@ -531,9 +580,9 @@ def wrapped(text, width=105):
 # Everything together
 # ---------------------------------------------------------------------------
 
-def show_everything(runs_by_experiment, results, random_splits, folder, quick, homes):
+def show_everything(runs_by_experiment, results, random_splits, folder, quick, homes, curves):
     """Make all tables and figures. A problem in one of them does not stop the others."""
-    output = Output(folder, quick, results, homes)
+    output = Output(folder, quick, results, homes, curves)
     with plot_style():
         for experiment, runs in runs_by_experiment.items():
             display(HTML(f"<h3>{experiment}: {experiments.EXPERIMENTS[experiment]}</h3>"))
@@ -556,7 +605,7 @@ def show_experiment(experiment, runs, output, random_splits):
         return
     gains = scoring.gain_table(runs, output.results)
     FIGURES[experiment](runs, gains, output, random_splits)
-    # The 40 splits of E2 would fill the page, so only their tail F1 is shown.
+    # The 40 splits of E2 would fill the page, so only their final tail F1 is shown.
     shown = tail_gains(gains) if experiment == "E2" else None
     output.table(gains, f"{experiment}_gains",
                  f"{experiment}: uniform against weighted averaging, in percentage points "

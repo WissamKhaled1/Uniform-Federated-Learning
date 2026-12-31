@@ -166,7 +166,7 @@ def fixed_split(name, labels, n_official_test):
     validation, test, candidates = [], [], []
     for class_number in range(info["classes"]):
         ids = np.flatnonzero(labels[:n_not_test] == class_number)
-        ids = np.random.default_rng([19, class_number]).permutation(ids)
+        ids = np.random.default_rng([20, class_number]).permutation(ids)
         validation.append(ids[:n_validation])
         test.append(ids[n_validation:n_validation + n_test])
         candidates.append(ids[n_validation + n_test:])
@@ -184,6 +184,16 @@ def to_pictures(images):
     if pictures.dim() == 3:                    # one grey channel: repeat it three times
         return pictures.unsqueeze(1).repeat(1, 3, 1, 1)
     return pictures.permute(0, 3, 1, 2)
+
+
+def half_size(pictures):
+    """Make images half as wide and high by averaging blocks of 2 x 2 pixels.
+
+    The small CNN of E11 then needs about four times less work per image.
+    """
+    parts = [F.avg_pool2d(part.float(), 2).round().to(torch.uint8)
+             for part in pictures.split(2000)]
+    return torch.cat(parts)
 
 
 def load_resnet(device):
@@ -246,5 +256,5 @@ def prepare(data, training_ids, folder, device, quick, needs_features, needs_ima
                             "Disconnect and delete runtime, then run everything again.")
         data.features = features.to(device)
     if needs_images:
-        data.image_rows = to_pictures(data.images[needed]).to(device)
+        data.image_rows = half_size(to_pictures(data.images[needed])).to(device)
     return len(needed)

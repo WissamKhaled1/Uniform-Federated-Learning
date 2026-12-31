@@ -9,7 +9,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from src.splits import DATASETS
+from src.splits import DATASETS, DEFAULT_SIZE_RATIO, seeds_of_split
 
 EXPERIMENTS = {
     "E0": "Trial run",
@@ -28,9 +28,9 @@ EXPERIMENTS = {
     "E11": "Model",
 }
 SESSIONS = {
-    "A": ["E0", "E1", "E2", "E5"],
-    "B": ["E6", "E10", "E11 trial", "E11"],
-    "C": ["E3", "E4", "E7 tuning", "E7", "E8", "E9"],
+    "A": ["E0", "E1", "E2", "E5", "E3"],
+    "B": ["E6", "E11 trial", "E11"],
+    "C": ["E7 tuning", "E7", "E4", "E8", "E9", "E10"],
 }
 # These use validation images only. No test score is ever calculated for them.
 TRIAL_EXPERIMENTS = ("E0", "E7 tuning", "E11 trial")
@@ -39,28 +39,31 @@ NEEDS_FIRST = {"E7": "E7 tuning", "E11": "E11 trial"}
 
 # Expected number of new runs per experiment, from section 10 of the methodology.
 EXPECTED_NEW_RUNS = {
-    "E0": 48, "E1": 246, "E2": 80, "E3": 88, "E4": 112, "E5": 72, "E6": 160, "E7 tuning": 48,
-    "E7": 64, "E8": 64, "E9": 32, "E10": 84, "E11 trial": 6, "E11": 16,
+    "E0": 64, "E1": 410, "E2": 240, "E3": 176, "E4": 224, "E5": 120, "E6": 440, "E7 tuning": 64,
+    "E7": 160, "E8": 128, "E9": 64, "E10": 168, "E11 trial": 6, "E11": 16,
 }
-EXPECTED_NEW_RUNS_E6_AT_400 = 192
 
 TRIAL_SEEDS = (901, 902)
-SIX_SEEDS = (1, 2, 3, 4, 5, 6)
-FOUR_SEEDS = (1, 2, 3, 4)
+# Seeds 1 to 6 belong to the pilot, which helped to design this study. New seeds make sure
+# that the final results do not simply repeat the numbers the design is based on.
+TEN_SEEDS = tuple(range(11, 21))
+EIGHT_SEEDS = tuple(range(11, 19))
+FOUR_SEEDS = tuple(range(11, 15))
 
 BOTH_BETAS = (1.0, 0.0)
 ONE_EPOCH = {"local_kind": "epochs", "local_amount": 1}
 EIGHT_STEPS = {"local_kind": "steps", "local_amount": 8}
 LOCAL_KINDS = {"8 fixed steps": EIGHT_STEPS, "One epoch": ONE_EPOCH}
 POOLED_BATCH_SIZE = 832
+DEFAULT_ROUNDS = 400
 
 # Used to list runs before the real choices are known. A quick test of session B or C also
-# uses the learning rate and rounds from here when the results of session A are missing.
+# uses the learning rate from here when the results of session A are missing.
 PLACEHOLDER_CHOICES = {
-    "learning_rate": 0.04, "rounds": 200,
-    "FedAdam": {"beta 1": 0.01, "beta 0": 0.01},
-    "FedLC": {"beta 1": 1.0, "beta 0": 1.0},
-    "cnn_learning_rate": 0.03,
+    "learning_rate": 0.1, "rounds": DEFAULT_ROUNDS,
+    "FedAdam": {"beta 1": 0.03, "beta 0": 0.03},
+    "FedLC": {"beta 1": 2.0, "beta 0": 2.0},
+    "e11_learning_rate": 0.03,
 }
 
 
@@ -95,7 +98,7 @@ def make_settings(choices, scenario, seed, beta, **changes):
     info = DATASETS[changes.get("dataset", "EuroSAT")]
     settings = {
         "dataset": "EuroSAT", "model": "ResNet-18 features", "scenario": scenario, "seed": seed,
-        "focus": 0.8, "size_ratio": 4, "n_large": 8, "n_small": 5,
+        "focus": 0.8, "size_ratio": DEFAULT_SIZE_RATIO, "n_large": 8, "n_small": 5,
         "images_per_head": info["images_per_head"], "images_per_tail": info["images_per_tail"],
         "algorithm": "FedAvg", "algorithm_setting": None, "class_influence": "own",
         "beta": beta, "local_kind": "epochs", "local_amount": 1,
@@ -132,20 +135,23 @@ def new_run(experiment, settings, part="", category=""):
 # ---------------------------------------------------------------------------
 # One function per experiment
 #
-# The seed is always the outermost loop, so that one seed is finished for all
-# settings before the next seed starts.
+# The seed is the outermost loop, so that the first seeds are finished before the last seeds
+# start. Only E11 finishes one scenario first.
 # ---------------------------------------------------------------------------
+
+E0_RATES = (0.03, 0.1, 0.3, 1.0)
+
 
 def runs_e0(choices, seeds, random_splits):
     runs = []
     for seed in seeds:
         for scenario in ("Strong Focus", "Proportional"):
             for part, local in LOCAL_KINDS.items():
-                for learning_rate in (0.01, 0.04, 0.1):
+                for learning_rate in E0_RATES:
                     for beta in BOTH_BETAS:
-                        # E0 makes the choices itself, so it cannot use them yet.
+                        # E0 makes the choice itself, so it cannot use it yet.
                         settings = make_settings(PLACEHOLDER_CHOICES, scenario, seed, beta,
-                                                 **local, learning_rate=learning_rate, rounds=400,
+                                                 **local, learning_rate=learning_rate,
                                                  scored_on="validation")
                         runs.append(new_run("E0", settings, part, f"rate {learning_rate}"))
     return runs
@@ -165,17 +171,24 @@ def runs_e1(choices, seeds, random_splits):
 
 
 def runs_e2(choices, seeds, random_splits):
-    # The split number takes the place of the seed.
-    return [new_run("E2", make_settings(choices, "Random", row["split"], beta, **EIGHT_STEPS),
+    # Every split has its own seeds. They stand for the split number and the repeat.
+    n_repeats = len(seeds_of_split(0))
+    return [new_run("E2", make_settings(choices, "Random", seeds_of_split(row["split"])[repeat],
+                                        beta, **EIGHT_STEPS),
                     category=f"split {int(row['split'])}")
-            for row in random_splits for beta in BOTH_BETAS]
+            for repeat in range(n_repeats) for row in random_splits for beta in BOTH_BETAS]
+
+
+# A size ratio of 1 is left out: with equal clients, both averaging methods are the same.
+E3_RATIOS = (2, 4, 8)
+E3_FOCUSES = (0.3, 0.6, 0.8, 1.0)
 
 
 def runs_e3(choices, seeds, random_splits):
     runs = []
     for seed in seeds:
-        for size_ratio in (1, 2, 4, 8):
-            for focus in (0.3, 0.6, 0.8):
+        for size_ratio in E3_RATIOS:
+            for focus in E3_FOCUSES:
                 for beta in BOTH_BETAS:
                     settings = make_settings(choices, "Strong Focus", seed, beta,
                                              size_ratio=size_ratio, focus=focus)
@@ -184,7 +197,8 @@ def runs_e3(choices, seeds, random_splits):
     return runs
 
 
-E4_LEVELS = {"3:1": (1148, 382), "10:1": (1391, 139), "20:1": (1457, 73), "50:1": (1500, 30)}
+# Images per head class and per tail class. The total is always 7,650.
+E4_LEVELS = {"10:1": (1391, 139), "20:1": (1457, 73), "50:1": (1500, 30), "100:1": (1515, 15)}
 
 
 def runs_e4(choices, seeds, random_splits):
@@ -194,7 +208,7 @@ def runs_e4(choices, seeds, random_splits):
             images = {"images_per_head": per_head, "images_per_tail": per_tail}
             for scenario in ("Proportional", "Strong Focus", "Tail on Large"):
                 for beta in BOTH_BETAS:
-                    settings = make_settings(choices, scenario, seed, beta, focus=0.45, **images)
+                    settings = make_settings(choices, scenario, seed, beta, **images)
                     runs.append(new_run("E4", settings, category=level))
             pooled = make_settings(choices, "Pooled", seed, 1.0, **images)
             runs.append(new_run("E4", pooled, category=level))
@@ -217,11 +231,11 @@ def runs_e5(choices, seeds, random_splits):
     return runs
 
 
-# Part, kind of local training, amount, rounds. These rounds never change with E0.
+# Part, kind of local training, amount, rounds. Part B always adds up to 3,200 steps.
 E6_SETTINGS = (
     [("A", "steps", steps, 200) for steps in (1, 2, 4, 8, 16)]
     + [("B", "steps", steps, rounds) for steps, rounds in
-       ((1, 1600), (2, 800), (4, 400), (8, 200), (16, 100))]
+       ((1, 3200), (2, 1600), (4, 800), (8, 400), (16, 200))]
     + [("C", "epochs", epochs, 200) for epochs in (1, 2, 3)]
 )
 
@@ -240,7 +254,8 @@ def runs_e6(choices, seeds, random_splits):
     return runs
 
 
-TUNING_VALUES = {"FedAdam": (0.003, 0.01, 0.03), "FedLC": (0.5, 1.0, 2.0)}
+TUNING_VALUES = {"FedAdam": (0.01, 0.03, 0.1, 0.3), "FedLC": (1.0, 2.0, 4.0, 8.0)}
+E7_ALGORITHMS = ("FedAvg", "FedDisco", "FedNova", "FedAdam", "FedLC", "Class-balanced loss")
 
 
 def beta_name(beta):
@@ -264,7 +279,7 @@ def runs_e7_tuning(choices, seeds, random_splits):
 def runs_e7(choices, seeds, random_splits):
     runs = []
     for seed in seeds:
-        for algorithm in ("FedAvg", "FedNova", "FedAdam", "FedLC", "Class-balanced loss"):
+        for algorithm in E7_ALGORITHMS:
             for scenario in ("Strong Focus", "Tail on Large"):
                 for beta in BOTH_BETAS:
                     value = None
@@ -314,33 +329,38 @@ def runs_e10(choices, seeds, random_splits):
     runs = []
     for seed in seeds:
         for dataset in ("CIFAR-10", "CIFAR-100", "EMNIST Balanced"):
-            changes = {"dataset": dataset}
-            if dataset == "CIFAR-100":
-                changes["rounds"] = 400        # it learns tail classes slowly
             for scenario in ("Proportional", "Strong Focus", "Tail on Large"):
                 for beta in BOTH_BETAS:
-                    settings = make_settings(choices, scenario, seed, beta, **changes)
+                    settings = make_settings(choices, scenario, seed, beta, dataset=dataset)
                     runs.append(new_run("E10", settings, category=dataset))
-            pooled = make_settings(choices, "Pooled", seed, 1.0, **changes)
+            pooled = make_settings(choices, "Pooled", seed, 1.0, dataset=dataset)
             runs.append(new_run("E10", pooled, category=dataset))
     return runs
 
 
+# All clients train for the same 8 steps. This is where uniform averaging gives the tail
+# classes the largest extra influence.
+E11_SETTING = {"model": "Small CNN", **EIGHT_STEPS}
+E11_TRIAL_ROUNDS = 150
+
+
 def runs_e11_trial(choices, seeds, random_splits):
     return [new_run("E11 trial",
-                    make_settings(choices, "Strong Focus", seed, beta, model="Small CNN",
-                                  learning_rate=learning_rate, rounds=50,
+                    make_settings(choices, "Strong Focus", seed, beta, **E11_SETTING,
+                                  learning_rate=learning_rate, rounds=E11_TRIAL_ROUNDS,
                                   scored_on="validation"),
                     category=f"rate {learning_rate}")
             for seed in seeds for learning_rate in (0.01, 0.03, 0.1) for beta in BOTH_BETAS]
 
 
 def runs_e11(choices, seeds, random_splits):
+    # Here the scenario is the outermost loop. These runs are slow, so the main comparison
+    # should be complete for all seeds even if the time limit ends the session early.
     return [new_run("E11",
-                    make_settings(choices, scenario, seed, beta, model="Small CNN",
-                                  learning_rate=choices["cnn_learning_rate"]),
+                    make_settings(choices, scenario, seed, beta, **E11_SETTING,
+                                  learning_rate=choices["e11_learning_rate"]),
                     category="Small CNN")
-            for seed in seeds for scenario in ("Strong Focus", "Tail on Large")
+            for scenario in ("Strong Focus", "Tail on Large") for seed in seeds
             for beta in BOTH_BETAS]
 
 
@@ -364,7 +384,8 @@ def seeds_for(experiment, user_seeds=None, quick=False):
     elif user_seeds:
         seeds = tuple(user_seeds)
     else:
-        seeds = SIX_SEEDS if experiment in ("E1", "E5") else FOUR_SEEDS
+        seeds = {"E1": TEN_SEEDS, "E5": TEN_SEEDS, "E6": TEN_SEEDS,
+                 "E11": FOUR_SEEDS}.get(experiment, EIGHT_SEEDS)
     return seeds[:1] if quick else seeds
 
 
@@ -379,14 +400,17 @@ def runs_for(experiment, choices, random_splits, user_seeds=None, quick=False):
     if quick:
         random_splits = two_quick_splits(random_splits)
     seeds = seeds_for(experiment, user_seeds, quick)
-    return BUILDERS[experiment](choices, seeds, random_splits)
+    runs = BUILDERS[experiment](choices, seeds, random_splits)
+    if quick and experiment == "E2":
+        runs = runs[:4]                    # both splits and both betas, without the repeats
+    return runs
 
 
 def missing_choice(experiment, choices):
     """Return what still has to be chosen before the experiment can start, or None."""
-    needed = {"E0": [], "E7": ["learning_rate", "rounds", "FedAdam", "FedLC"],
-              "E11": ["learning_rate", "rounds", "cnn_learning_rate"]}
-    for name in needed.get(experiment, ["learning_rate", "rounds"]):
+    needed = {"E0": [], "E7": ["learning_rate", "FedAdam", "FedLC"],
+              "E11": ["learning_rate", "e11_learning_rate"]}
+    for name in needed.get(experiment, ["learning_rate"]):
         if choices.get(name) is None:
             return name
     return None
@@ -418,25 +442,79 @@ def count_new_runs(choices, random_splits):
     return counts
 
 
-def rough_seconds(settings):
-    """Rough time of a run on a T4 GPU, used until similar runs have finished."""
-    n_images = (DATASETS[settings["dataset"]]["tail_classes"] * settings["images_per_tail"]
-                + (DATASETS[settings["dataset"]]["classes"]
-                   - DATASETS[settings["dataset"]]["tail_classes"]) * settings["images_per_head"])
-    if settings["local_kind"] == "steps":
-        steps = settings["local_amount"]
-    else:
-        # The largest client decides how long a round takes, as all clients train together.
-        ratio = settings["size_ratio"] or 1
-        largest = n_images * ratio / (settings["n_large"] * ratio + settings["n_small"])
-        steps = settings["local_amount"] * (largest // settings["batch_size"] + 1)
-    if settings["model"] == "Small CNN":
-        steps = n_images / settings["batch_size"]      # clients train one after another
-    return settings["rounds"] * (0.005 + 0.004 * steps)
+# ---------------------------------------------------------------------------
+# Groups of runs that train side by side
+# ---------------------------------------------------------------------------
+
+# More client models at the same time save time, but they need more memory. The limit equals 12
+# runs with 13 clients and leaves most of the memory of a T4 free.
+MAX_MODELS_TOGETHER = 160
 
 
-def similar_runs_key(settings):
-    """Runs with the same key need about the same time per round."""
+def models_of(settings):
+    """Number of client models of a run. A larger batch counts as several models."""
+    return settings["clients_per_round"] * settings["batch_size"] // 64
+
+
+def group_key(settings):
+    """Only runs with the same key can train side by side."""
     return tuple(settings[name] for name in (
-        "dataset", "model", "n_large", "n_small", "size_ratio", "local_kind", "local_amount",
-        "clients_per_round", "batch_size"))
+        "dataset", "model", "rounds", "local_kind", "local_amount", "batch_size",
+        "weight_decay"))
+
+
+def next_group(runs):
+    """The first run of the list, plus later runs that can train side by side with it."""
+    first = runs[0]
+    if first.settings["model"] == "Small CNN":
+        return [first]
+    group, n_models = [], 0
+    for run in runs:
+        if group_key(run.settings) == group_key(first.settings):
+            more = models_of(run.settings)
+            if group and n_models + more > MAX_MODELS_TOGETHER:
+                break
+            group.append(run)
+            n_models += more
+    return group
+
+
+def make_groups(runs):
+    """Divide a list of runs into groups. Every run is in exactly one group."""
+    waiting, groups = list(runs), []
+    while waiting:
+        group = next_group(waiting)
+        chosen = {run.run_id for run in group}
+        waiting = [run for run in waiting if run.run_id not in chosen]
+        groups.append(group)
+    return groups
+
+
+def largest_steps(settings):
+    """Steps per round of the largest client, which decides how long a round takes."""
+    if settings["local_kind"] == "steps":
+        return settings["local_amount"]
+    info = DATASETS[settings["dataset"]]
+    n_images = (info["tail_classes"] * settings["images_per_tail"]
+                + (info["classes"] - info["tail_classes"]) * settings["images_per_head"])
+    ratio = settings["size_ratio"] or 1
+    largest = n_images * ratio / (settings["n_large"] * ratio + settings["n_small"])
+    return settings["local_amount"] * (largest // settings["batch_size"] + 1)
+
+
+def rough_seconds(group):
+    """Rough time of a group on a T4 GPU, used until similar groups have finished."""
+    settings = group[0].settings
+    steps = max(largest_steps(run.settings) for run in group)
+    if settings["model"] == "Small CNN":
+        # Clients train one after another.
+        return settings["rounds"] * steps * settings["clients_per_round"] * 0.006
+    n_models = sum(models_of(run.settings) for run in group)
+    seconds_per_step = 0.002 + 0.00005 * n_models
+    return settings["rounds"] * (0.006 + 0.0005 * len(group) + steps * seconds_per_step)
+
+
+def speed_key(group):
+    """Groups with the same key need about the same time."""
+    return (group_key(group[0].settings), max(largest_steps(run.settings) for run in group),
+            sum(models_of(run.settings) for run in group))

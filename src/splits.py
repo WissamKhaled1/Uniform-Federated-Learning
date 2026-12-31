@@ -31,7 +31,7 @@ DATASETS = {
         "validation_per_class": 150, "test_per_class": None,
     },
     "CIFAR-100": {
-        "classes": 100, "tail_classes": 50, "images_per_head": 400, "images_per_tail": 40,
+        "classes": 100, "tail_classes": 50, "images_per_head": 440, "images_per_tail": 40,
         "validation_per_class": 50, "test_per_class": None,
     },
     "EMNIST Balanced": {
@@ -40,7 +40,13 @@ DATASETS = {
     },
 }
 
-RANDOM_SPLIT_NUMBERS = range(1000, 1300)
+# Large clients hold this many times more images than small clients, unless a run says otherwise.
+DEFAULT_SIZE_RATIO = 8
+
+RANDOM_SPLIT_NUMBERS = range(2000, 2300)
+# Changes in tail share that count for prediction P1: uniform / weighted.
+RAISES_FROM, LOWERS_TO = 1.5, 0.8
+REPEATS_PER_SPLIT = 3
 MAX_RESCALE_REPEATS = 20_000
 
 
@@ -202,9 +208,10 @@ def make_table(settings):
     scenario = settings["scenario"]
     n_classes = DATASETS[settings["dataset"]]["classes"]
     if scenario == "Random":
-        heads, tails, table = random_split_table(settings["seed"])
+        split_number = split_of_seed(settings["seed"])
+        heads, tails, table = random_split_table(split_number)
         if table is None:
-            raise PlainStop(f"Random split {settings['seed']} cannot be built. Delete "
+            raise PlainStop(f"Random split {split_number} cannot be built. Delete "
                             "random_splits.csv from the results folder and run session A again.")
     else:
         heads, tails = head_and_tail_classes(settings["dataset"], settings["seed"])
@@ -228,6 +235,15 @@ def make_table(settings):
 # ---------------------------------------------------------------------------
 # The random splits (E2)
 # ---------------------------------------------------------------------------
+
+def seeds_of_split(split_number):
+    """Every random split is trained three times. Split 2034 uses seeds 20341, 20342, 20343."""
+    return [10 * int(split_number) + repeat for repeat in range(1, REPEATS_PER_SPLIT + 1)]
+
+
+def split_of_seed(seed):
+    return seed // 10
+
 
 def rescale(mix, row_totals, column_totals):
     """Rescale rows and columns in turn until both match. Returns None if this fails."""
@@ -263,7 +279,7 @@ def random_split_table(split_number):
     column_totals = np.zeros(info["classes"], dtype=int)
     column_totals[heads] = info["images_per_head"]
     column_totals[tails] = info["images_per_tail"]
-    row_totals = client_sizes(column_totals.sum(), 8, 5, 4)
+    row_totals = client_sizes(column_totals.sum(), 8, 5, DEFAULT_SIZE_RATIO)
 
     mix = generator.dirichlet(np.full(info["classes"], 0.1), size=len(row_totals))
     mix = rescale(np.maximum(mix, 1e-8), row_totals, column_totals)
@@ -275,10 +291,10 @@ def random_split_table(split_number):
 def choose_random_splits():
     """Choose the 40 splits of E2 before any training.
 
-    15 splits where uniform raises the tail share by 20% or more, 15 where it lowers
-    it by 20% or more, and 10 where it hardly changes. All with 8 fixed steps.
+    15 splits where uniform multiplies the tail share by 1.5 or more, 15 where it multiplies
+    it by 0.8 or less, and 10 in between. All with 8 fixed steps.
     """
-    candidates = {"raises": [], "lowers": [], "about equal": []}
+    candidates = {"raises": [], "lowers": [], "in between": []}
     for split_number in RANDOM_SPLIT_NUMBERS:
         _, tails, table = random_split_table(split_number)
         if table is None:
@@ -296,16 +312,16 @@ def choose_random_splits():
             "tail_share_uniform_percent": 100 * float(uniform),
             "tail_classes": " ".join(str(c) for c in sorted(tails)),
         }
-        if change >= 1.2:
+        if change >= RAISES_FROM:
             candidates["raises"].append(row)
-        elif change <= 0.8:
+        elif change <= LOWERS_TO:
             candidates["lowers"].append(row)
-        elif 0.9 < change < 1.1:
-            candidates["about equal"].append(row)
+        else:
+            candidates["in between"].append(row)
 
     generator = np.random.default_rng([18])
     chosen = []
-    for group, how_many in (("raises", 15), ("lowers", 15), ("about equal", 10)):
+    for group, how_many in (("raises", 15), ("lowers", 15), ("in between", 10)):
         rows = candidates[group]
         if len(rows) < how_many:
             raise PlainStop(f"Only {len(rows)} random splits belong to the group '{group}', but "

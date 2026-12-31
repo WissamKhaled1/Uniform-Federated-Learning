@@ -1,7 +1,11 @@
 """Models, local training, combining the client models, and one full run.
 
-A model is handled as a plain list of number arrays ("params"). For a group of
-clients, every array gets one extra dimension in front: one copy per client.
+A model is handled as a plain list of number arrays ("params"). When many models train
+at the same time, every array gets one extra dimension in front: one copy per model.
+
+Several runs are trained side by side, for example weighted and uniform averaging in all
+scenarios. This gives the same results as training them one after another, but it takes far
+less time, because the GPU is busy instead of waiting.
 """
 
 import time
@@ -13,6 +17,7 @@ from torch.nn import functional as F
 
 from src import influence, scoring
 from src.data import FEATURE_SIZE
+from src.splits import SPLIT_SETTINGS
 
 CHECK_EVERY = 10
 QUICK_ROUNDS = 2
@@ -30,7 +35,7 @@ def make_classifier(n_classes):
 
 
 class SmallCNN(nn.Module):
-    """The small network of E11, trained from scratch on the 64 x 64 images.
+    """The small network of E11, trained from scratch on images of 32 x 32 pixels.
 
     It uses GroupNorm and not BatchNorm, because the averages that BatchNorm stores
     would get mixed across clients and add a separate effect.
@@ -123,23 +128,30 @@ def classifier_scores(params, features):
     return torch.bmm(x, weight2.transpose(1, 2)) + bias2.unsqueeze(1)
 
 
-def train_together(global_params, features, labels, batches, learning_rate, weight_decay,
+def one_copy_per_client(params, n_clients):
+    """Copy one model for every client, so that each client starts from the global model."""
+    return [param.unsqueeze(0).repeat(n_clients, *[1] * param.dim()) for param in params]
+
+
+def train_together(params, features, labels, batches, learning_rates, weight_decay,
                    multipliers=None, margins=None):
     """Train the classifiers of all clients at the same time with plain SGD.
 
-    batches      steps x clients x batch size, with -1 for empty places
-    multipliers  one number per class; each image's loss is multiplied by it
-    margins      clients x classes; subtracted from the class scores (FedLC)
+    params          the starting models, one copy per model: first all clients of run 1,
+                    then all clients of run 2, and so on
+    batches         steps x models x batch size, with -1 for empty places
+    learning_rates  one number per model
+    multipliers     models x classes; each image's loss is multiplied by it
+    margins         models x classes; subtracted from the class scores (FedLC)
     """
-    n_steps, n_clients, _ = batches.shape
+    n_steps = len(batches)
     batches = torch.from_numpy(batches).to(labels.device)      # one trip to the GPU per round
     filled = batches >= 0
     images_in_batch = filled.sum(dim=2)
     still_training = images_in_batch > 0                       # False once a client is finished
     batches = batches.clamp(min=0)
 
-    params = [param.unsqueeze(0).repeat(n_clients, *[1] * param.dim()).requires_grad_()
-              for param in global_params]
+    params = [param.clone().requires_grad_() for param in params]
     for step in range(n_steps):
         targets = labels[batches[step]]
         scores = classifier_scores(params, features[batches[step]])
@@ -148,15 +160,16 @@ def train_together(global_params, features, labels, batches, learning_rate, weig
         losses = F.cross_entropy(scores.flatten(0, 1), targets.flatten(), reduction="none")
         losses = losses.view_as(targets)
         if multipliers is not None:
-            losses = losses * multipliers[targets]
+            losses = losses * multipliers.gather(1, targets)
         # Divide by the number of images, not by the sum of the multipliers.
         client_losses = (losses * filled[step]).sum(dim=1) / images_in_batch[step].clamp(min=1)
         # Adding up the separate losses gives each client exactly its own gradient.
         gradients = torch.autograd.grad(client_losses.sum(), params)
         with torch.no_grad():
+            # A rate of 0 keeps finished clients unchanged, also by weight decay.
+            rates = learning_rates * still_training[step]
             for param, gradient in zip(params, gradients):
-                # A rate of 0 keeps finished clients unchanged, also by weight decay.
-                rate = learning_rate * still_training[step].view(-1, *[1] * (param.dim() - 1))
+                rate = rates.view(-1, *[1] * (param.dim() - 1))
                 param -= rate * (gradient + weight_decay * param)
     return [param.detach() for param in params]
 
@@ -251,66 +264,138 @@ def rounds_with_checks(rounds, check_every):
             if number % check_every == 0 or number == rounds]
 
 
-def train_run(settings, data, split, quick=False, on_check=None):
-    """Train and score one run. Returns its results, its curve and its test matrices."""
+def scored_checks(check_rounds):
+    """The checks that make the early score and the final score.
+
+    The final score uses the last three checks. The early score uses the last three checks
+    of the first quarter of the training. Both are fixed before training starts, so the
+    best round is never picked.
+    """
+    quarter = max(check_rounds[-1] // 4, check_rounds[0])
+    early = [number for number in check_rounds if number <= quarter][-3:]
+    return early, check_rounds[-3:]
+
+
+# Runs that agree on all of these get exactly the same batches.
+BATCH_SETTINGS = (*SPLIT_SETTINGS, "local_kind", "local_amount", "batch_size",
+                  "clients_per_round", "picking")
+
+
+def batch_key(settings):
+    return tuple(settings[name] for name in BATCH_SETTINGS)
+
+
+def join_batches(batches_per_run):
+    """Put the batches of several runs next to each other: steps x models x batch size."""
+    n_steps = max(len(batches) for batches in batches_per_run)
+    # Runs with fewer steps get empty batches at the end, which change nothing.
+    longer = [np.pad(batches, ((0, n_steps - len(batches)), (0, 0), (0, 0)), constant_values=-1)
+              for batches in batches_per_run]
+    return np.concatenate(longer, axis=1)
+
+
+def numbers_per_model(tables, clients_per_run, neutral, n_classes, device):
+    """Stack the rows of all picked clients of all runs. None if no run needs such numbers.
+
+    tables holds one table per run (clients x classes), or None for runs without one.
+    """
+    if all(table is None for table in tables):
+        return None
+    rows = [np.full((len(clients), n_classes), neutral) if table is None else table[clients]
+            for table, clients in zip(tables, clients_per_run)]
+    return torch.tensor(np.concatenate(rows), dtype=torch.float32, device=device)
+
+
+def train_group(runs, data, run_splits, quick=False, on_check=None):
+    """Train and score several runs side by side.
+
+    runs is a list of settings and run_splits holds the split of each run. All runs must have
+    the same dataset, model, number of rounds and weight decay. Returns one dictionary per
+    run, with its results, its curve and its test matrices.
+    """
     started = time.time()
-    rounds = QUICK_ROUNDS if quick else settings["rounds"]
+    shared = runs[0]
+    rounds = QUICK_ROUNDS if quick else shared["rounds"]
     max_steps = QUICK_MAX_STEPS if quick else None
     check_rounds = rounds_with_checks(rounds, 1 if quick else CHECK_EVERY)
-    final_checks = check_rounds[-3:]
+    early_checks, final_checks = scored_checks(check_rounds)
 
     device = data.label_rows.device
-    is_cnn = settings["model"] == "Small CNN"
+    is_cnn = shared["model"] == "Small CNN"
+    if is_cnn and len(runs) > 1:
+        raise ValueError("The small CNN trains one run at a time.")
     inputs = data.image_rows if is_cnn else data.features
     labels = data.label_rows
-    client_rows = [data.rows(images) for images in split["images"]]
     # A quick test scores every tenth image only, which is enough to go through all the code.
     keep = slice(None, None, 10 if quick else 1)
     validation_rows = torch.from_numpy(data.rows(data.validation_ids[keep])).to(device)
     test_rows = torch.from_numpy(data.rows(data.test_ids[keep])).to(device)
 
-    model = starting_model(settings, data.n_classes).to(device)
-    params = get_params(model)
-    server = Server(settings, params)
-    multipliers = influence.loss_multipliers(settings, split["table"])
-    if multipliers is not None:
-        multipliers = torch.tensor(multipliers, dtype=torch.float32, device=device)
-    margins = influence.fedlc_margins(settings, split["table"])
-    if margins is not None:
-        margins = torch.tensor(margins, dtype=torch.float32, device=device)
+    keys = [batch_key(settings) for settings in runs]
+    client_rows = {key: [data.rows(images) for images in split["images"]]
+                   for key, split in zip(keys, run_splits)}
+    model = starting_model(shared, data.n_classes).to(device)
+    global_params = [get_params(starting_model(settings, data.n_classes).to(device))
+                     for settings in runs]
+    servers = [Server(settings, params) for settings, params in zip(runs, global_params)]
+    multipliers = [influence.multipliers_per_client(settings, split["table"])
+                   for settings, split in zip(runs, run_splits)]
+    margins = [influence.fedlc_margins(settings, split["table"])
+               for settings, split in zip(runs, run_splits)]
+    n_picked = [settings["clients_per_round"] for settings in runs]
+    rates = torch.tensor(np.repeat([settings["learning_rate"] for settings in runs], n_picked),
+                         dtype=torch.float32, device=device)
 
-    curve, test_matrices, diverged = [], [], False
+    curves, diverged = [[] for _ in runs], [False for _ in runs]
+    test_matrices = [{} for _ in runs]
     for round_number in range(1, rounds + 1):
-        clients = influence.pick_clients(settings, round_number)
-        weights = influence.client_weights(split["sizes"][clients], settings["beta"])
-        batches, steps = make_round_batches(settings, client_rows, clients, round_number,
-                                            max_steps)
+        plans = {}
+        for key, settings in zip(keys, runs):
+            if key not in plans:
+                clients = influence.pick_clients(settings, round_number)
+                plans[key] = clients, *make_round_batches(settings, client_rows[key], clients,
+                                                          round_number, max_steps)
         if is_cnn:
-            client_params = train_one_by_one(model, params, inputs, labels, batches,
-                                             settings["learning_rate"], settings["weight_decay"])
+            client_params = [train_one_by_one(model, global_params[0], inputs, labels,
+                                              plans[keys[0]][1], shared["learning_rate"],
+                                              shared["weight_decay"])]
         else:
-            picked_margins = None
-            if margins is not None:
-                picked_margins = margins[torch.from_numpy(clients).to(device)]
-            client_params = train_together(params, inputs, labels, batches,
-                                           settings["learning_rate"], settings["weight_decay"],
-                                           multipliers, picked_margins)
-        params = server.combine(params, client_params, weights, steps)
+            picked = [plans[key][0] for key in keys]
+            starts = [one_copy_per_client(params, count)
+                      for params, count in zip(global_params, n_picked)]
+            trained = train_together(
+                [torch.cat(copies) for copies in zip(*starts)], inputs, labels,
+                join_batches([plans[key][1] for key in keys]), rates, shared["weight_decay"],
+                numbers_per_model(multipliers, picked, 1.0, data.n_classes, device),
+                numbers_per_model(margins, picked, 0.0, data.n_classes, device))
+            client_params = list(zip(*[param.split(n_picked) for param in trained]))
+        for number, settings in enumerate(runs):
+            clients, _, steps = plans[keys[number]]
+            weights = influence.weights_of_run(settings, run_splits[number]["table"][clients])
+            global_params[number] = servers[number].combine(
+                global_params[number], client_params[number], weights, steps)
 
         if round_number in check_rounds:
-            set_params(model, params)
-            matrix, all_normal = count_guesses(model, inputs, labels, validation_rows,
-                                               data.n_classes)
-            diverged = diverged or not all_normal
-            scores = scoring.scores_from_matrix(matrix, split["heads"], split["tails"])
-            curve.append({"round": round_number, **scores})
+            for number, (settings, split) in enumerate(zip(runs, run_splits)):
+                set_params(model, global_params[number])
+                matrix, all_normal = count_guesses(model, inputs, labels, validation_rows,
+                                                   data.n_classes)
+                diverged[number] = diverged[number] or not all_normal
+                scores = scoring.scores_from_matrix(matrix, split["heads"], split["tails"])
+                curves[number].append({"round": round_number, **scores})
+                # Trial and tuning runs never get a test score.
+                if settings["scored_on"] == "test" and round_number in early_checks + final_checks:
+                    test_matrices[number][round_number] = count_guesses(
+                        model, inputs, labels, test_rows, data.n_classes)[0]
             if on_check is not None:
-                on_check(round_number, rounds, scores)
-            # Trial and tuning runs never get a test score.
-            if settings["scored_on"] == "test" and round_number in final_checks:
-                test_matrices.append(count_guesses(model, inputs, labels, test_rows,
-                                                   data.n_classes)[0])
+                on_check(round_number, rounds, [curve[-1] for curve in curves])
 
-    results = scoring.final_scores(curve, test_matrices, split["heads"], split["tails"])
-    results.update(diverged=diverged, rounds_trained=rounds, seconds=time.time() - started)
-    return {"results": results, "curve": curve, "test_matrices": test_matrices}
+    outputs = []
+    for number, split in enumerate(run_splits):
+        results = scoring.final_scores(curves[number], test_matrices[number], early_checks,
+                                       final_checks, split["heads"], split["tails"])
+        results.update(diverged=diverged[number], rounds_trained=rounds, runs_together=len(runs),
+                       seconds=(time.time() - started) / len(runs))
+        outputs.append({"results": results, "curve": curves[number],
+                        "test_matrices": list(test_matrices[number].values())})
+    return outputs
