@@ -1,0 +1,19 @@
+part,scenario,difference,points,low,high,label,seeds
+8 fixed steps,Strong Focus,B - A (gain of uniform),3.9062720209572226,3.7275595696304467,4.084984472283999,Clear win,6
+8 fixed steps,Strong Focus,C - A (recovered by copying uniform),2.827432893961325,2.345386102676729,3.309479685245921,Clear win,6
+8 fixed steps,Strong Focus,B - D (removed by copying weighted),2.0320531309221628,1.4245657239184482,2.6395405379258774,Clear win,6
+8 fixed steps,Distributed Tails,B - A (gain of uniform),2.814612046245472,2.3754638912323935,3.25376020125855,Clear win,6
+8 fixed steps,Distributed Tails,C - A (recovered by copying uniform),1.8910045095166457,1.3553089590337049,2.4267000599995865,Unclear,6
+8 fixed steps,Distributed Tails,B - D (removed by copying weighted),1.330850483731697,1.029564174778991,1.632136792684403,About the same,6
+8 fixed steps,Tail on Large,B - A (gain of uniform),-0.39352073528901127,-0.603862047290922,-0.18317942328710057,About the same,6
+8 fixed steps,Tail on Large,C - A (recovered by copying uniform),-0.49184640554313336,-0.6704545047953008,-0.31323830629096594,About the same,6
+8 fixed steps,Tail on Large,B - D (removed by copying weighted),-0.5152748690933061,-0.6468682334485573,-0.38368150473805496,About the same,6
+One epoch,Strong Focus,B - A (gain of uniform),4.23707023926212,3.638505053254638,4.835635425269601,Clear win,6
+One epoch,Strong Focus,C - A (recovered by copying uniform),2.9253601671180625,2.4103390643748934,3.4403812698612315,Clear win,6
+One epoch,Strong Focus,B - D (removed by copying weighted),2.1709435657250418,1.5141144315582014,2.827772699891882,Clear win,6
+One epoch,Distributed Tails,B - A (gain of uniform),2.980773820811637,2.3066258259650714,3.6549218156582026,Clear win,6
+One epoch,Distributed Tails,C - A (recovered by copying uniform),1.9281054624293386,1.1637849240711295,2.6924260007875476,Unclear,6
+One epoch,Distributed Tails,B - D (removed by copying weighted),1.5038788739098028,1.1474757042649226,1.860282043554683,About the same,6
+One epoch,Tail on Large,B - A (gain of uniform),-0.19171679202881364,-0.4067915635840701,0.023357979526442807,About the same,6
+One epoch,Tail on Large,C - A (recovered by copying uniform),-0.1223497186509448,-0.1908903894655374,-0.05380904783635218,About the same,6
+One epoch,Tail on Large,B - D (removed by copying weighted),-0.1881667861866537,-0.2517136961669645,-0.12461987620634289,About the same,6
