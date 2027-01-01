@@ -1,0 +1,10 @@
+{
+  "learning_rate": 0.3,
+  "average_validation_accuracy_per_learning_rate": {
+    "0.03": 84.4263888888889,
+    "0.1": 85.54027777777779,
+    "0.3": 86.34444444444443,
+    "1.0": 10.0
+  },
+  "failed_runs": 0
+}

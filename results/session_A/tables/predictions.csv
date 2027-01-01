@@ -1,0 +1,3 @@
+prediction,claim,verdict,details
+P1: Direction,"Tail share predicts the winner in at least 27 of the 30 random splits where uniform multiplies it by 1.5 or more, or by 0.8 or less",SUPPORTED,"Tail share predicted the winner in 28 of 30 finished splits. Over all 40 finished splits, the correlation between the gain and the logarithm of the change is 0.86."
+P2: Cause,The change in class influence explains more than half of the gain,NOT SUPPORTED,The gain B - A is 3.2 points (95% interval 2.8 to 3.6). Class influence explains -37.1 points (-1165%) and averaging itself 40.3 points. The first part is larger by -77.3 points (95% interval -86.8 to -67.9). Based on 10 of 10 seeds.

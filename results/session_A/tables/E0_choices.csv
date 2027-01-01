@@ -1,0 +1,5 @@
+value,validation_overall_accuracy,finished_runs,planned_runs
+rate 0.03,84.4263888888889,16,16
+rate 0.1,85.54027777777779,16,16
+rate 0.3,86.34444444444443,16,16
+rate 1.0,10.0,16,16
