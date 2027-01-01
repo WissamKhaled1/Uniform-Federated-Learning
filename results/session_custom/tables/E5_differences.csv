@@ -1,0 +1,31 @@
+part,scenario,difference,points,low,high,label,seeds
+8 fixed steps,Strong Focus,B - A (gain of uniform),5.750747378089997,4.85976002538884,6.641734730791154,Clear win,10
+8 fixed steps,Strong Focus,C - A (recovered by copying uniform),4.891813799021486,4.041818646594229,5.741808951448744,Clear win,10
+8 fixed steps,Strong Focus,B - D (removed by copying weighted),3.9345228937347456,3.356671594079047,4.512374193390444,Clear win,10
+8 fixed steps,Strong Focus,Part of the gain from class influence,4.413168346378116,3.7379426657364876,5.088394027019745,Clear win,10
+8 fixed steps,Strong Focus,Part of the gain from averaging itself,1.3375790317118814,0.9148239268088351,1.7603341366149277,About the same,10
+8 fixed steps,Distributed Tails,B - A (gain of uniform),4.134534149198247,3.5780533943137542,4.691014904082739,Clear win,10
+8 fixed steps,Distributed Tails,C - A (recovered by copying uniform),3.3217692914119197,2.904716828216496,3.7388217546073435,Clear win,10
+8 fixed steps,Distributed Tails,B - D (removed by copying weighted),2.277588982484383,2.009549869658339,2.545628095310427,Clear win,10
+8 fixed steps,Distributed Tails,Part of the gain from class influence,2.7996791369481513,2.4781811230821202,3.1211771508141823,Clear win,10
+8 fixed steps,Distributed Tails,Part of the gain from averaging itself,1.3348550122500953,0.977283392760355,1.6924266317398355,About the same,10
+8 fixed steps,Tail on Large,B - A (gain of uniform),-0.5207406992061806,-0.7356573937053691,-0.3058240047069921,About the same,10
+8 fixed steps,Tail on Large,C - A (recovered by copying uniform),-0.6318118622905005,-0.7962109036703062,-0.4674128209106947,About the same,10
+8 fixed steps,Tail on Large,B - D (removed by copying weighted),-0.6972846247189765,-0.8377346527778811,-0.5568345966600718,About the same,10
+8 fixed steps,Tail on Large,Part of the gain from class influence,-0.6645482435047384,-0.7780798361503511,-0.5510166508591257,About the same,10
+8 fixed steps,Tail on Large,Part of the gain from averaging itself,0.14380754429855785,-0.009914361633731994,0.2975294502308477,About the same,10
+One epoch,Strong Focus,B - A (gain of uniform),5.367791114043108,4.339345457352449,6.396236770733767,Clear win,10
+One epoch,Strong Focus,C - A (recovered by copying uniform),3.8548053944936043,2.998577134624024,4.7110336543631846,Clear win,10
+One epoch,Strong Focus,B - D (removed by copying weighted),3.011301298249343,2.6513921703132306,3.3712104261854554,Clear win,10
+One epoch,Strong Focus,Part of the gain from class influence,3.433053346371474,2.8819471001138512,3.9841595926290965,Clear win,10
+One epoch,Strong Focus,Part of the gain from averaging itself,1.9347377676716342,1.3668857397461092,2.502589795597159,Unclear,10
+One epoch,Distributed Tails,B - A (gain of uniform),4.2449494699789785,3.5344702660778946,4.955428673880062,Clear win,10
+One epoch,Distributed Tails,C - A (recovered by copying uniform),3.148603770798988,2.469764623289646,3.8274429183083294,Clear win,10
+One epoch,Distributed Tails,B - D (removed by copying weighted),2.2533178327819785,1.963765809436105,2.5428698561278518,Clear win,10
+One epoch,Distributed Tails,Part of the gain from class influence,2.700960801790483,2.2644034903252965,3.1375181132556698,Clear win,10
+One epoch,Distributed Tails,Part of the gain from averaging itself,1.543988668188495,1.1819519922259678,1.906025344151022,About the same,10
+One epoch,Tail on Large,B - A (gain of uniform),-0.23768750034946323,-0.4431104034706235,-0.03226459722830294,About the same,10
+One epoch,Tail on Large,C - A (recovered by copying uniform),-0.1195071972975228,-0.15548342241818788,-0.0835309721768577,About the same,10
+One epoch,Tail on Large,B - D (removed by copying weighted),-0.08414446630574587,-0.1304692816692871,-0.03781965094220465,About the same,10
+One epoch,Tail on Large,Part of the gain from class influence,-0.10182583180163433,-0.13560252495814623,-0.06804913864512242,About the same,10
+One epoch,Tail on Large,Part of the gain from averaging itself,-0.13586166854782888,-0.32191362775203636,0.05019029065637856,About the same,10
