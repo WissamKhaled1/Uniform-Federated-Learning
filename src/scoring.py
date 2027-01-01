@@ -370,6 +370,11 @@ def average_per_seed(dictionaries):
 def test_p2(runs, results):
     """Does class influence explain more than half of the gain?"""
     claim = ("P2: Cause", "The change in class influence explains more than half of the gain")
+    broken = sum(str(results[run.run_id].get("diverged")) == "True" for run in runs
+                 if run.run_id in results and run.part == "8 fixed steps")
+    if broken:
+        return verdict(*claim, CANNOT_TEST,
+                       f"In {broken} of these runs the training broke down.")
     split_gains = [split_the_gain(versions_by_seed(runs, results, "8 fixed steps", scenario))
                    for scenario in ("Strong Focus", "Distributed Tails")]
     parts = {name: average_per_seed([one[name] for one in split_gains])

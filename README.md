@@ -17,11 +17,31 @@ training, results and download.
 
 ## What to do, click by click
 
+### Where the study stands
+
+Sessions A, B and C are finished, and their results are in `results`. Two parts need a short extra session
+of about 30 minutes:
+
+- **E5:** at the learning rate chosen by E0, the training broke down in 19 runs. E5 now uses 0.1.
+- **E7:** the best values for FedAdam and FedLC were at the edge of the values tried, so more values are added.
+
+Do this:
+
+1. Open the notebook from GitHub. In the first cell set `SESSION = "custom"` and
+   `EXPERIMENTS = ["E5", "E7"]`. Keep `QUICK_TEST = True` and choose **Runtime > Run all**.
+2. If nothing fails, choose **Runtime > Change runtime type > T4 GPU > Save**, set `QUICK_TEST = False` and
+   choose **Run all** again. Cell 1 must say that 272 runs are left. If a new value wins in E7, up to 64 more
+   runs are added.
+3. Unzip `session_custom_results.zip` and upload the folder `session_custom` into `results`, next to the others.
+4. Do step 6 below to combine everything.
+
+Steps 1 to 5 below are only needed to repeat the whole study.
+
 ### Step 1. Check GitHub
 
-The code is already on <https://github.com/WissamKhaled1/Uniform-Federated-Learning>. Open the folder
-`results` there. It must contain only `README.md` and the folder `pilot`. If you see a folder
-`session_A`, `session_B` or `session_C`, the new runs would continue from those old results.
+The code is on <https://github.com/WissamKhaled1/Uniform-Federated-Learning>. Finished runs in `results` are
+skipped. To start from zero, first move the folders `session_A`, `session_B`, `session_C` and
+`session_custom` out of `results`.
 
 ### Step 2. Do the quick tests (no GPU needed)
 
@@ -54,7 +74,7 @@ before you go on.
 average scores of the weighted and the uniform runs, and the time left. Up to 12 runs train side by side,
 so the run number jumps. After the trial run it says which learning rate E0 chose.
 
-The times in this README are estimates. Training side by side has not been timed on a T4 yet. The time
+The times in this README are estimates. The time
 left in cell 3 becomes reliable after the first few groups of runs.
 
 ### Step 4. Put the results of session A on GitHub
@@ -214,11 +234,14 @@ The study plan left these points open. In each case the code uses the simplest o
 
 - If a trial or tuning run fails, the comparison uses only the conditions that every candidate value has
   finished. A tie goes to the smaller value.
-- A choice that has been saved is never changed later.
+- A choice that has been saved is never changed later, except when the list of values for E7 grows.
 - `SEEDS` does not change the trial seeds 901 and 902 or the random splits of E2.
 - `ROUNDS` replaces the default of 400 rounds. It does not change the fixed rounds of E0, E6 and the E11
   trial. If you use `ROUNDS` or `LEARNING_RATE`, use the same values in every session and in
   `"combine"`.
+- E5 always uses a learning rate of 0.1, also if you set `LEARNING_RATE`.
+- E7 is tuned again when values are added to its list. Finished tuning runs are reused.
+- If training broke down in the main runs of E5, prediction 2 gets no verdict.
 - `"custom"` with E7 or E11 also includes the tuning runs they need.
 
 **Running**

@@ -39,7 +39,7 @@ NEEDS_FIRST = {"E7": "E7 tuning", "E11": "E11 trial"}
 
 # Expected number of new runs per experiment, from section 10 of the methodology.
 EXPECTED_NEW_RUNS = {
-    "E0": 64, "E1": 410, "E2": 240, "E3": 176, "E4": 224, "E5": 120, "E6": 440, "E7 tuning": 64,
+    "E0": 64, "E1": 410, "E2": 240, "E3": 176, "E4": 224, "E5": 240, "E6": 440, "E7 tuning": 96,
     "E7": 160, "E8": 128, "E9": 64, "E10": 168, "E11 trial": 6, "E11": 16,
 }
 
@@ -60,7 +60,7 @@ DEFAULT_ROUNDS = 400
 # Used to list runs before the real choices are known. A quick test of session B or C also
 # uses the learning rate from here when the results of session A are missing.
 PLACEHOLDER_CHOICES = {
-    "learning_rate": 0.1, "rounds": DEFAULT_ROUNDS,
+    "learning_rate": 0.3, "rounds": DEFAULT_ROUNDS,
     "FedAdam": {"beta 1": 0.03, "beta 0": 0.03},
     "FedLC": {"beta 1": 2.0, "beta 0": 2.0},
     "e11_learning_rate": 0.03,
@@ -217,6 +217,9 @@ def runs_e4(choices, seeds, random_splits):
 
 # Averaging method and class influence of each version.
 E5_VERSIONS = {"A": (1.0, "own"), "B": (0.0, "own"), "C": (1.0, "uniform"), "D": (0.0, "weighted")}
+# Version C multiplies the loss of tail images by about 4.4, which works like a 4.4 times higher
+# learning rate. At E0's choice of 0.3 the training broke down. So all four versions use 0.1.
+E5_LEARNING_RATE = 0.1
 
 
 def runs_e5(choices, seeds, random_splits):
@@ -226,7 +229,8 @@ def runs_e5(choices, seeds, random_splits):
             for scenario in ("Strong Focus", "Distributed Tails", "Tail on Large"):
                 for version, (beta, class_influence) in E5_VERSIONS.items():
                     settings = make_settings(choices, scenario, seed, beta, **local,
-                                             class_influence=class_influence)
+                                             class_influence=class_influence,
+                                             learning_rate=E5_LEARNING_RATE)
                     runs.append(new_run("E5", settings, part, version))
     return runs
 
@@ -254,7 +258,8 @@ def runs_e6(choices, seeds, random_splits):
     return runs
 
 
-TUNING_VALUES = {"FedAdam": (0.01, 0.03, 0.1, 0.3), "FedLC": (1.0, 2.0, 4.0, 8.0)}
+TUNING_VALUES = {"FedAdam": (0.001, 0.003, 0.01, 0.03, 0.1, 0.3),
+                 "FedLC": (1.0, 2.0, 4.0, 8.0, 16.0, 32.0)}
 E7_ALGORITHMS = ("FedAvg", "FedDisco", "FedNova", "FedAdam", "FedLC", "Class-balanced loss")
 
 

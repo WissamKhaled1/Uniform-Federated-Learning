@@ -1,0 +1,2 @@
+prediction,claim,verdict,details
+P3: Local training,The extra gain from specialization grows by at least 1 point from 1 to 16 local steps,SUPPORTED,"The extra gain is 0.0, 0.2, 0.6, 0.7, 1.1 points at 1, 2, 4, 8, 16 steps. A line through these points rises by 1.0 points (95% interval 0.5 to 1.6). Based on 10 of 10 seeds."

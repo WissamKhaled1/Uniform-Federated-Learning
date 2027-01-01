@@ -1,0 +1,17 @@
+algorithm,averaging,value,validation_overall_accuracy,finished_runs,planned_runs
+FedAdam,beta 1,value 0.01,85.51666666666667,4,4
+FedAdam,beta 0,value 0.01,86.93333333333334,4,4
+FedAdam,beta 1,value 0.03,85.04444444444445,4,4
+FedAdam,beta 0,value 0.03,86.69444444444444,4,4
+FedAdam,beta 1,value 0.1,84.61666666666666,4,4
+FedAdam,beta 0,value 0.1,85.21111111111112,4,4
+FedAdam,beta 1,value 0.3,60.89999999999999,4,4
+FedAdam,beta 0,value 0.3,53.54444444444445,4,4
+FedLC,beta 1,value 1.0,85.9888888888889,4,4
+FedLC,beta 0,value 1.0,87.34444444444445,4,4
+FedLC,beta 1,value 2.0,86.08333333333333,4,4
+FedLC,beta 0,value 2.0,87.6888888888889,4,4
+FedLC,beta 1,value 4.0,86.98333333333333,4,4
+FedLC,beta 0,value 4.0,88.11111111111111,4,4
+FedLC,beta 1,value 8.0,88.1888888888889,4,4
+FedLC,beta 0,value 8.0,89.10000000000001,4,4

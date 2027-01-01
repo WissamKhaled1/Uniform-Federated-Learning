@@ -553,7 +553,7 @@ def make_choices(state, experiment, runs):
                       "Running this again will not help. Please tell the coding agent.")
     if experiment == "E7 tuning":
         for algorithm in experiments.TUNING_VALUES:
-            if algorithm in state.chosen:
+            if tuning_is_complete(state.chosen, algorithm):
                 continue
             values = {}
             for beta in experiments.BOTH_BETAS:
@@ -568,6 +568,14 @@ def make_choices(state, experiment, runs):
                 print(f"{algorithm} will use {values}.")
     state.chosen.update(chosen)
     write_json(path, chosen)
+
+
+def tuning_is_complete(chosen, algorithm):
+    """True if the saved choice compared all values that are on the list now."""
+    wanted = set(experiments.TUNING_VALUES[algorithm])
+    return algorithm in chosen and all(
+        {float(value) for value in chosen.get(f"{algorithm} scores, {name}", {})} == wanted
+        for name in map(experiments.beta_name, experiments.BOTH_BETAS))
 
 
 def make_e0_choices(state, runs):
