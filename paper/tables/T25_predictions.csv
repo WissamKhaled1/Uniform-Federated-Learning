@@ -1,0 +1,4 @@
+﻿Prediction,Pass mark,Result,Verdict
+1. Tail share predicts the winner,at least 27 of 30 splits,"28 of 30, correlation 0.86",Supported
+2. Class influence explains more than half of the gain,difference of the parts above 0,"73% of the gain, difference 2.3 [1.8, 2.7]",Supported
+3. The extra gain of specialization grows with local steps,"rise of at least 1 point, interval above 0","1.03 [0.48, 1.58]",Supported

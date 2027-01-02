@@ -1,0 +1,19 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Extra gain of specialization against local steps. Gain in Strong Focus minus gain in Distributed Tails. The total is always 3,200 steps. EuroSAT, size ratio 8, focus 80\%, 15:1, 10 seeds.}
+\label{tab:T16_specialization}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{ll}
+\toprule
+Local steps & Extra gain of specialization \\
+\midrule
+1 & 0.0 [$-$0.1, 0.1] \\
+2 & +0.2 [0.0, 0.4] \\
+4 & +0.6 [0.2, 0.9] \\
+8 & +0.7 [0.3, 1.1] \\
+16 & +1.1 [0.4, 1.7] \\
+Rise from 1 to 16 steps & +1.0 [0.5, 1.6] \\
+\bottomrule
+\end{tabular}}
+\end{table}

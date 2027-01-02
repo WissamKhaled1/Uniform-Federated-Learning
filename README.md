@@ -10,37 +10,81 @@ The study compares two ways of combining:
 
 The question: when does weighting clients by their number of images hurt rare classes, and why?
 
-You only need to open **one notebook**, `run_experiments.ipynb`. It has five cells: settings, data,
-training, results and download.
+**The study is finished.** All runs are done, their results are in `results`, and the figures and tables for the
+paper are in `paper`.
 
 ---
 
-## What to do, click by click
+## Main results
 
-### Where the study stands
+Rare classes are called "tail" classes and common ones "head" classes. **Tail F1** is the score for the rare
+classes. **Gain** is the uniform score minus the weighted score, in points. Square brackets show the 95%
+confidence interval.
 
-Sessions A, B and C are finished, and their results are in `results`. Two parts need a short extra session
-of about 30 minutes:
+**Uniform averaging helps when small clients hold the rare classes, and not when large clients hold them.**
 
-- **E5:** at the learning rate chosen by E0, the training broke down in 19 runs. E5 now uses 0.1.
-- **E7:** the best values for FedAdam and FedLC were at the edge of the values tried, so more values are added.
+![Gain of uniform averaging in the four scenarios](paper/figures/F04_main_gains.png)
 
-Do this:
+### The three predictions
 
-1. Open the notebook from GitHub. In the first cell set `SESSION = "custom"` and
-   `EXPERIMENTS = ["E5", "E7"]`. Keep `QUICK_TEST = True` and choose **Runtime > Run all**.
-2. If nothing fails, choose **Runtime > Change runtime type > T4 GPU > Save**, set `QUICK_TEST = False` and
-   choose **Run all** again. Cell 1 must say that 272 runs are left. If a new value wins in E7, up to 64 more
-   runs are added.
-3. Unzip `session_custom_results.zip` and upload the folder `session_custom` into `results`, next to the others.
-4. Do step 6 below to combine everything.
+| Prediction | Result | Verdict |
+| --- | --- | --- |
+| 1. Uniform wins when it gives rare classes more influence ("tail share") | Right in 28 of 30 random splits, correlation 0.86 | Supported |
+| 2. This influence is the main reason for the gain | It explains 73% of the gain (8 local steps, average of two scenarios). It is larger than the other part by 2.3 points [1.8, 2.7] | Supported |
+| 3. Clients that specialize add a second effect, which grows with more local training | It grows by 1.03 points [0.48, 1.58]. At least 1 point was needed | Supported, but only just |
 
-Steps 1 to 5 below are only needed to repeat the whole study.
+![The change in tail share predicts the winner](paper/figures/F12_tail_share_predicts.png)
+
+### When the gain is small or large
+
+All rows are for the scenario **Strong Focus**, where small clients hold most of the rare images. The default is
+EuroSAT with large clients 8 times bigger than small ones, 80% of the rare images on small clients, 15 times
+fewer images for rare classes, and 400 rounds.
+
+| Setting | Gain in tail F1 |
+| --- | --- |
+| Default, one epoch of local training | 3.7 [3.1, 4.4] |
+| Default, after only 100 rounds | 9.0 [7.3, 10.7] |
+| Rare classes have 100 times fewer images | 9.3 [7.6, 11.0] |
+| All rare images on small clients | 6.0 [5.2, 6.8] |
+| CIFAR-10 | 4.9 [4.4, 5.4] |
+| CIFAR-100 | 10.6 [9.7, 11.6] |
+| EMNIST Balanced | 12.5 [11.8, 13.3] |
+| Small network trained from scratch (4 seeds, still improving at the end) | 33.9 [30.1, 37.7] |
+
+- **The cost is small:** common classes lose about 0.3 points in the default setting.
+- **It repairs the damage:** on all four datasets, uniform averaging scores within about 1 point of a model
+  trained on all data in one place. Weighted averaging scores 3.5 to 13.4 points lower.
+- **It can also hurt:** when large clients hold all rare images, uniform averaging loses up to 1 point, and
+  11.6 points with the small network.
+- **Other algorithms:** it also helps FedDisco, FedNova, FedAdam and a class-balanced loss. For FedLC the gain is
+  not clear.
+
+### Figures and tables for the paper
+
+The folder `paper` holds 39 figures and 25 tables. GitHub cannot show the overview page, so download
+`paper/gallery.html` and open it in a browser. More in [paper/README.md](paper/README.md).
+
+### What was run
+
+| Session | Runs | What happened |
+| --- | --- | --- |
+| A, B and C | 2,280 | All experiments |
+| custom | 320 | E5 was repeated with a learning rate of 0.1, because training broke down in 19 runs at 0.3. FedAdam and FedLC got more tuning values, because their best values were at the edge of the list |
+
+The study uses 2,432 of these 2,600 runs. The other 168 were replaced by the custom session.
+
+---
+
+## How to repeat the study, click by click
+
+You only need to open **one notebook**, `run_experiments.ipynb`. It has five cells: settings, data,
+training, results and download.
 
 ### Step 1. Check GitHub
 
 The code is on <https://github.com/WissamKhaled1/Uniform-Federated-Learning>. Finished runs in `results` are
-skipped. To start from zero, first move the folders `session_A`, `session_B`, `session_C` and
+skipped, so at the moment nothing is left to run. To start from zero, first move the folders `session_A`, `session_B`, `session_C` and
 `session_custom` out of `results`.
 
 ### Step 2. Do the quick tests (no GPU needed)
@@ -178,6 +222,7 @@ random splits say otherwise.
 | `src/checks.py` | The eleven safety checks |
 | `src/session.py` | Run loop, live display, time limit, saving, zip files |
 | `results/` | The uploaded result folders |
+| `paper/` | Figures and tables for the paper, and the scripts that make them |
 | `results/pilot/` | The results of the first version of the study. The code never reads them |
 
 ### What a result folder contains

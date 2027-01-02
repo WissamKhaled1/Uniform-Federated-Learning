@@ -1,0 +1,15 @@
+﻿Item,Value
+Dataset,"EuroSAT, 10 classes, 64 × 64 pixels"
+Training images,"1,500 per head class (5) and 100 per tail class (5)"
+Imbalance,15:1
+Validation and test images,150 and 300 per class
+Clients,8 large (about 928 images) and 5 small (116 images)
+Size ratio,8
+Focus,Small clients hold 80% of every tail class
+Model,"Frozen ResNet-18 features, trained classifier (256 hidden units)"
+Local training,"1 epoch, or 8 fixed steps"
+Optimizer,"SGD, batch size 64, weight decay 0.0001, no momentum"
+Learning rate,"0.3 (E5: 0.1, small CNN: 0.01)"
+Rounds,"400, all clients in every round"
+Final score,"Average test score over rounds 380, 390 and 400"
+Early score,"Average test score over rounds 80, 90 and 100"

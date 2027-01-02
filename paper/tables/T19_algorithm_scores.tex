@@ -1,0 +1,25 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{All scores of the six algorithms. Average $\pm$ standard deviation over 8 seeds. Strong Focus, one epoch, EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds.}
+\label{tab:T19_algorithm_scores}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllll}
+\toprule
+Algorithm & Averaging & Tail F1 & Tail F1, early & Head recall & Overall accuracy \\
+\midrule
+FedAvg & Weighted & 80.9 $\pm$ 2.9 & 75.2 $\pm$ 4.6 & 96.1 $\pm$ 1.4 & 83.6 $\pm$ 1.1 \\
+FedAvg & Uniform & 84.4 $\pm$ 2.5 & 83.9 $\pm$ 2.6 & 95.8 $\pm$ 1.5 & 86.3 $\pm$ 0.7 \\
+FedDisco & Weighted & 82.9 $\pm$ 2.6 & 80.2 $\pm$ 3.4 & 95.9 $\pm$ 1.5 & 85.1 $\pm$ 0.8 \\
+FedDisco & Uniform & 84.2 $\pm$ 2.5 & 83.4 $\pm$ 2.7 & 95.8 $\pm$ 1.5 & 86.1 $\pm$ 0.7 \\
+FedNova & Weighted & 84.3 $\pm$ 2.5 & 84.0 $\pm$ 2.5 & 95.8 $\pm$ 1.5 & 86.2 $\pm$ 0.7 \\
+FedNova & Uniform & 85.7 $\pm$ 2.7 & 86.9 $\pm$ 2.6 & 95.6 $\pm$ 1.5 & 87.6 $\pm$ 0.8 \\
+FedAdam & Weighted & 81.2 $\pm$ 2.7 & 77.2 $\pm$ 3.9 & 96.0 $\pm$ 1.6 & 83.8 $\pm$ 0.8 \\
+FedAdam & Uniform & 84.1 $\pm$ 2.6 & 84.0 $\pm$ 2.4 & 95.9 $\pm$ 1.4 & 86.2 $\pm$ 0.7 \\
+FedLC & Weighted & 84.9 $\pm$ 3.6 & 83.9 $\pm$ 3.5 & 90.9 $\pm$ 1.8 & 88.0 $\pm$ 1.2 \\
+FedLC & Uniform & 85.2 $\pm$ 3.3 & 84.5 $\pm$ 3.5 & 91.1 $\pm$ 1.9 & 88.1 $\pm$ 1.0 \\
+Class-balanced loss & Weighted & 84.9 $\pm$ 2.6 & 85.0 $\pm$ 2.7 & 95.7 $\pm$ 1.4 & 86.7 $\pm$ 0.8 \\
+Class-balanced loss & Uniform & 86.3 $\pm$ 2.5 & 87.0 $\pm$ 2.5 & 95.6 $\pm$ 1.4 & 87.9 $\pm$ 0.7 \\
+\bottomrule
+\end{tabular}}
+\end{table}

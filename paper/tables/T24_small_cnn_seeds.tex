@@ -1,0 +1,21 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{The small network, seed by seed. Tail F1 after 400 rounds. Same setting as the table before.}
+\label{tab:T24_small_cnn_seeds}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+Scenario & Seed & Weighted & Uniform & Gain \\
+\midrule
+Strong Focus & 11 & 27.7 & 62.6 & +34.9 \\
+Strong Focus & 12 & 15.5 & 46.0 & +30.5 \\
+Strong Focus & 13 & 34.3 & 70.1 & +35.9 \\
+Strong Focus & 14 & 13.0 & 47.3 & +34.3 \\
+Tail on Large & 11 & 66.6 & 54.6 & $-$12.0 \\
+Tail on Large & 12 & 49.3 & 36.0 & $-$13.3 \\
+Tail on Large & 13 & 73.8 & 64.2 & $-$9.5 \\
+Tail on Large & 14 & 47.5 & 36.0 & $-$11.5 \\
+\bottomrule
+\end{tabular}}
+\end{table}

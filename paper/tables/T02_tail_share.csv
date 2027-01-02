@@ -1,0 +1,9 @@
+﻿Local training,Scenario,Weighted (%),Uniform (%),Change
+One epoch,Strong Focus,2.0,6.5,× 3.20
+One epoch,Distributed Tails,2.0,6.5,× 3.20
+One epoch,Tail on Large,6.7,6.2,× 0.93
+One epoch,Proportional,6.3,6.2,× 1.00
+8 fixed steps,Strong Focus,6.3,27.4,× 4.38
+8 fixed steps,Distributed Tails,6.3,27.4,× 4.38
+8 fixed steps,Tail on Large,6.3,4.1,× 0.66
+8 fixed steps,Proportional,6.3,6.2,× 1.00

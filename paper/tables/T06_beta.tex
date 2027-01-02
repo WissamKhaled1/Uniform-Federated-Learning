@@ -1,0 +1,21 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Tail F1 for five ways to weight the clients. Weight = (number of images) to the power $\beta$. $\beta$ = 1 is weighted and $\beta$ = 0 is uniform averaging. Average $\pm$ standard deviation over 10 seeds. EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds.}
+\label{tab:T06_beta}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+Local training & Scenario & $\beta$ = 1 & $\beta$ = 0.5 & $\beta$ = 0 & $\beta$ = $-$0.5 & $\beta$ = $-$1 \\
+\midrule
+One epoch & Strong Focus & 80.7 $\pm$ 2.9 & 83.0 $\pm$ 2.5 & 84.4 $\pm$ 2.4 & 85.4 $\pm$ 2.5 & 86.6 $\pm$ 2.5 \\
+One epoch & Distributed Tails & 81.4 $\pm$ 2.7 & 83.3 $\pm$ 2.6 & 84.5 $\pm$ 2.6 & 85.5 $\pm$ 2.7 & 86.8 $\pm$ 2.7 \\
+One epoch & Tail on Large & 84.5 $\pm$ 2.7 & 84.4 $\pm$ 2.7 & 84.4 $\pm$ 2.7 & 84.2 $\pm$ 2.7 & 83.6 $\pm$ 2.7 \\
+One epoch & Proportional & 84.3 $\pm$ 2.6 & 84.4 $\pm$ 2.6 & 84.3 $\pm$ 2.6 & 84.3 $\pm$ 2.7 & 84.1 $\pm$ 2.6 \\
+8 fixed steps & Strong Focus & 81.5 $\pm$ 2.8 & 83.8 $\pm$ 2.5 & 85.1 $\pm$ 2.5 & 86.0 $\pm$ 2.6 & 87.3 $\pm$ 2.7 \\
+8 fixed steps & Distributed Tails & 82.7 $\pm$ 2.7 & 84.5 $\pm$ 2.7 & 85.5 $\pm$ 2.7 & 86.3 $\pm$ 2.7 & 87.6 $\pm$ 2.9 \\
+8 fixed steps & Tail on Large & 84.4 $\pm$ 2.8 & 84.3 $\pm$ 2.7 & 84.0 $\pm$ 2.7 & 83.5 $\pm$ 2.7 & 82.1 $\pm$ 2.9 \\
+8 fixed steps & Proportional & 84.4 $\pm$ 2.6 & 84.4 $\pm$ 2.6 & 84.2 $\pm$ 2.7 & 84.0 $\pm$ 2.6 & 83.4 $\pm$ 2.8 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,15 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{A small network trained from scratch. EuroSAT at 32 $\times$ 32 pixels, size ratio 8, focus 80\%, 15:1, 8 fixed steps, 400 rounds, 4 seeds. Scores were still rising at round 400. Brackets: 95\% confidence interval of the paired difference (uniform minus weighted).}
+\label{tab:T23_small_cnn}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+Scenario & Weighted & Uniform & Gain, tail F1 & Gain, tail F1, early & Gain, head recall & Gain, overall accuracy \\
+\midrule
+Strong Focus & 22.6 $\pm$ 10.1 & 56.5 $\pm$ 11.8 & +33.9 [30.1, 37.7] & +14.8 [6.6, 22.9] & $-$2.4 [$-$3.9, $-$0.9] & +14.2 [12.0, 16.4] \\
+Tail on Large & 59.3 $\pm$ 12.9 & 47.7 $\pm$ 14.1 & $-$11.6 [$-$14.1, $-$9.1] & $-$10.7 [$-$17.1, $-$4.4] & $-$0.2 [$-$1.0, 0.5] & $-$6.1 [$-$7.0, $-$5.1] \\
+\bottomrule
+\end{tabular}}
+\end{table}

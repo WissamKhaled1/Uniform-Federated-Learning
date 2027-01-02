@@ -1,0 +1,28 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Number of runs and training time. Runs shared by several experiments are counted once, in the first one. E2 has 40 splits with 3 seeds each. Time on one T4 GPU, without preparing the data.}
+\label{tab:T03_runs_and_time}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+Experiment & Topic & New runs & Seeds & GPU minutes \\
+\midrule
+E0 & Trial run & 64 & 2 & 4 \\
+E1 & Scenarios and beta & 410 & 10 & 25 \\
+E2 & Random splits & 240 & 120 & 11 \\
+E3 & Size ratio and focus & 176 & 8 & 14 \\
+E4 & Global imbalance & 224 & 8 & 17 \\
+E5 & Swap the influence & 240 & 10 & 18 \\
+E6 & Amount of local training & 440 & 10 & 26 \\
+E7 tuning & Tuning for E7 & 96 & 2 & 9 \\
+E7 & Algorithms & 160 & 8 & 15 \\
+E8 & Participation & 128 & 8 & 4 \\
+E9 & Number of clients & 64 & 8 & 8 \\
+E10 & Datasets & 168 & 8 & 29 \\
+E11 trial & Learning rate for E11 & 6 & 1 & 7 \\
+E11 & Model & 16 & 4 & 49 \\
+Total &  & 2432 &  & 236 \\
+\bottomrule
+\end{tabular}}
+\end{table}

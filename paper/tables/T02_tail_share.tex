@@ -1,0 +1,21 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Tail share per scenario. Part of the combined training influence that belongs to the five tail classes. EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds.}
+\label{tab:T02_tail_share}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+Local training & Scenario & Weighted (\%) & Uniform (\%) & Change \\
+\midrule
+One epoch & Strong Focus & 2.0 & 6.5 & $\times$ 3.20 \\
+One epoch & Distributed Tails & 2.0 & 6.5 & $\times$ 3.20 \\
+One epoch & Tail on Large & 6.7 & 6.2 & $\times$ 0.93 \\
+One epoch & Proportional & 6.3 & 6.2 & $\times$ 1.00 \\
+8 fixed steps & Strong Focus & 6.3 & 27.4 & $\times$ 4.38 \\
+8 fixed steps & Distributed Tails & 6.3 & 27.4 & $\times$ 4.38 \\
+8 fixed steps & Tail on Large & 6.3 & 4.1 & $\times$ 0.66 \\
+8 fixed steps & Proportional & 6.3 & 6.2 & $\times$ 1.00 \\
+\bottomrule
+\end{tabular}}
+\end{table}

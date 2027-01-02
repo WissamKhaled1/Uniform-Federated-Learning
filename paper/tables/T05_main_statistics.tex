@@ -1,0 +1,29 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Statistical tests of the main result. Paired t-tests over 10 seeds. The corrected p uses Holm's method over all 32 tests of this experiment. EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds.}
+\label{tab:T05_main_statistics}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+Local training & Scenario & Score & Gain & p & Corrected p & Uniform wins \\
+\midrule
+One epoch & Strong Focus & Tail F1 & +3.73 & $<$0.001 & $<$0.001 & 10 of 10 \\
+One epoch & Strong Focus & Tail F1, early & +9.01 & $<$0.001 & $<$0.001 & 10 of 10 \\
+One epoch & Distributed Tails & Tail F1 & +3.08 & $<$0.001 & $<$0.001 & 10 of 10 \\
+One epoch & Distributed Tails & Tail F1, early & +6.94 & $<$0.001 & $<$0.001 & 10 of 10 \\
+One epoch & Tail on Large & Tail F1 & $-$0.14 & 0.004 & 0.058 & 1 of 10 \\
+One epoch & Tail on Large & Tail F1, early & $-$0.48 & $<$0.001 & 0.013 & 1 of 10 \\
+One epoch & Proportional & Tail F1 & $-$0.01 & 0.878 & 1.000 & 7 of 10 \\
+One epoch & Proportional & Tail F1, early & +0.00 & 0.974 & 1.000 & 4 of 10 \\
+8 fixed steps & Strong Focus & Tail F1 & +3.53 & $<$0.001 & $<$0.001 & 10 of 10 \\
+8 fixed steps & Strong Focus & Tail F1, early & +9.03 & $<$0.001 & $<$0.001 & 10 of 10 \\
+8 fixed steps & Distributed Tails & Tail F1 & +2.84 & $<$0.001 & $<$0.001 & 10 of 10 \\
+8 fixed steps & Distributed Tails & Tail F1, early & +6.32 & $<$0.001 & $<$0.001 & 10 of 10 \\
+8 fixed steps & Tail on Large & Tail F1 & $-$0.34 & $<$0.001 & $<$0.001 & 0 of 10 \\
+8 fixed steps & Tail on Large & Tail F1, early & $-$1.09 & $<$0.001 & $<$0.001 & 0 of 10 \\
+8 fixed steps & Proportional & Tail F1 & $-$0.13 & 0.179 & 1.000 & 4 of 10 \\
+8 fixed steps & Proportional & Tail F1, early & $-$0.38 & 0.014 & 0.177 & 2 of 10 \\
+\bottomrule
+\end{tabular}}
+\end{table}

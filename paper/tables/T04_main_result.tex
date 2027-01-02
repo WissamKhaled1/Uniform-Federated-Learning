@@ -1,0 +1,21 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Weighted against uniform averaging in the four scenarios. Tail F1 (average $\pm$ standard deviation over 10 seeds) and gains in points. Brackets: 95\% confidence interval of the paired difference (uniform minus weighted). EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds.}
+\label{tab:T04_main_result}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{llllllll}
+\toprule
+Local training & Scenario & Weighted & Uniform & Gain, tail F1 & Gain, tail F1, early & Gain, head recall & Gain, overall accuracy \\
+\midrule
+One epoch & Strong Focus & 80.7 $\pm$ 2.9 & 84.4 $\pm$ 2.4 & +3.7 [3.1, 4.4] & +9.0 [7.3, 10.7] & $-$0.3 [$-$0.4, $-$0.1] & +2.8 [2.4, 3.2] \\
+One epoch & Distributed Tails & 81.4 $\pm$ 2.7 & 84.5 $\pm$ 2.6 & +3.1 [2.6, 3.5] & +6.9 [5.8, 8.1] & $-$0.2 [$-$0.4, 0.0] & +2.4 [2.1, 2.7] \\
+One epoch & Tail on Large & 84.5 $\pm$ 2.7 & 84.4 $\pm$ 2.7 & $-$0.1 [$-$0.2, $-$0.1] & $-$0.5 [$-$0.7, $-$0.3] & +0.1 [0.0, 0.1] & $-$0.1 [$-$0.2, 0.0] \\
+One epoch & Proportional & 84.3 $\pm$ 2.6 & 84.3 $\pm$ 2.6 & 0.0 [$-$0.2, 0.2] & 0.0 [$-$0.3, 0.3] & +0.1 [0.0, 0.2] & 0.0 [$-$0.1, 0.1] \\
+8 fixed steps & Strong Focus & 81.5 $\pm$ 2.8 & 85.1 $\pm$ 2.5 & +3.5 [3.0, 4.0] & +9.0 [7.7, 10.4] & $-$0.3 [$-$0.4, $-$0.2] & +2.7 [2.5, 3.0] \\
+8 fixed steps & Distributed Tails & 82.7 $\pm$ 2.7 & 85.5 $\pm$ 2.7 & +2.8 [2.5, 3.2] & +6.3 [5.4, 7.3] & $-$0.2 [$-$0.4, 0.0] & +2.4 [2.1, 2.6] \\
+8 fixed steps & Tail on Large & 84.4 $\pm$ 2.8 & 84.0 $\pm$ 2.7 & $-$0.3 [$-$0.4, $-$0.3] & $-$1.1 [$-$1.3, $-$0.9] & 0.0 [$-$0.1, 0.2] & $-$0.3 [$-$0.4, $-$0.1] \\
+8 fixed steps & Proportional & 84.4 $\pm$ 2.6 & 84.2 $\pm$ 2.7 & $-$0.1 [$-$0.3, 0.1] & $-$0.4 [$-$0.7, $-$0.1] & +0.1 [$-$0.1, 0.2] & $-$0.1 [$-$0.2, 0.1] \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -1,0 +1,19 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Plain uniform averaging against the original versions of the six algorithms. Uniform FedAvg minus the algorithm with its usual weights, in points, with 95\% confidence intervals. Strong Focus, one epoch, EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds, 8 seeds.}
+\label{tab:T20_uniform_against_methods}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+Compared with (weighted) & Tail F1 & Tail F1, early & Head recall & Overall accuracy \\
+\midrule
+FedAvg & +3.5 [2.8, 4.2] & +8.7 [6.6, 10.8] & $-$0.3 [$-$0.5, $-$0.1] & +2.7 [2.2, 3.1] \\
+FedDisco & +1.4 [1.1, 1.8] & +3.7 [2.7, 4.7] & $-$0.2 [$-$0.3, 0.0] & +1.1 [0.9, 1.4] \\
+FedNova & +0.1 [$-$0.1, 0.2] & $-$0.1 [$-$0.2, 0.0] & 0.0 [0.0, 0.1] & 0.0 [$-$0.1, 0.2] \\
+FedAdam & +3.2 [2.8, 3.6] & +6.7 [5.1, 8.4] & $-$0.3 [$-$0.5, 0.0] & +2.5 [2.2, 2.7] \\
+FedLC & $-$0.5 [$-$2.0, 1.0] & 0.0 [$-$1.5, 1.4] & +4.9 [4.3, 5.4] & $-$1.7 [$-$2.6, $-$0.8] \\
+Class-balanced loss & $-$0.6 [$-$1.1, $-$0.1] & $-$1.0 [$-$1.3, $-$0.7] & 0.0 [$-$0.1, 0.2] & $-$0.4 [$-$0.8, $-$0.1] \\
+\bottomrule
+\end{tabular}}
+\end{table}

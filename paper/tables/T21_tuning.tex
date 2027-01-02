@@ -1,0 +1,37 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Tuning of FedAdam and FedLC. Overall validation accuracy, averaged over Strong Focus and Tail on Large and two trial seeds. Test images were not used.}
+\label{tab:T21_tuning}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllll}
+\toprule
+Algorithm & Averaging & Value & Validation accuracy & Chosen \\
+\midrule
+FedAdam & Weighted & 0.001 & 84.7 &  \\
+FedAdam & Weighted & 0.003 & 85.6 & yes \\
+FedAdam & Weighted & 0.01 & 85.5 &  \\
+FedAdam & Weighted & 0.03 & 85.0 &  \\
+FedAdam & Weighted & 0.1 & 84.6 &  \\
+FedAdam & Weighted & 0.3 & 60.9 &  \\
+FedAdam & Uniform & 0.001 & 86.7 &  \\
+FedAdam & Uniform & 0.003 & 86.9 &  \\
+FedAdam & Uniform & 0.01 & 86.9 & yes \\
+FedAdam & Uniform & 0.03 & 86.7 &  \\
+FedAdam & Uniform & 0.1 & 85.2 &  \\
+FedAdam & Uniform & 0.3 & 53.5 &  \\
+FedLC & Weighted & 1 & 86.0 &  \\
+FedLC & Weighted & 2 & 86.1 &  \\
+FedLC & Weighted & 4 & 87.0 &  \\
+FedLC & Weighted & 8 & 88.2 &  \\
+FedLC & Weighted & 16 & 89.5 & yes \\
+FedLC & Weighted & 32 & 87.9 &  \\
+FedLC & Uniform & 1 & 87.3 &  \\
+FedLC & Uniform & 2 & 87.7 &  \\
+FedLC & Uniform & 4 & 88.1 &  \\
+FedLC & Uniform & 8 & 89.1 &  \\
+FedLC & Uniform & 16 & 89.7 & yes \\
+FedLC & Uniform & 32 & 87.7 &  \\
+\bottomrule
+\end{tabular}}
+\end{table}

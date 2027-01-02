@@ -1,0 +1,18 @@
+% needs \usepackage{booktabs,graphicx}
+\begin{table}[t]
+\centering
+\caption{Effect of how many clients take part. “Small rarely”: small clients are picked four times less often than large ones. Strong Focus, EuroSAT, size ratio 8, focus 80\%, imbalance 15:1, 400 rounds, one epoch, 8 seeds. Brackets: 95\% confidence interval of the paired difference (uniform minus weighted).}
+\label{tab:T11_participation}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+Clients in each round & Weighted & Uniform & Gain, tail F1 & Gain, tail F1, early & Gain, head recall & Gain, overall accuracy \\
+\midrule
+All 13 clients & 80.9 $\pm$ 2.9 & 84.4 $\pm$ 2.5 & +3.5 [2.8, 4.2] & +8.7 [6.6, 10.8] & $-$0.3 [$-$0.5, $-$0.1] & +2.7 [2.2, 3.1] \\
+6 per round & 81.2 $\pm$ 2.9 & 84.4 $\pm$ 2.6 & +3.2 [2.7, 3.6] & +7.9 [6.0, 9.9] & $-$0.2 [$-$0.4, 0.0] & +2.5 [2.1, 2.8] \\
+3 per round & 81.9 $\pm$ 3.2 & 84.3 $\pm$ 2.9 & +2.4 [1.9, 2.8] & +5.2 [3.5, 6.8] & $-$0.2 [$-$0.3, 0.0] & +1.9 [1.6, 2.2] \\
+3, small rarely & 76.8 $\pm$ 4.6 & 81.9 $\pm$ 3.0 & +5.1 [3.6, 6.6] & +6.4 [5.1, 7.7] & $-$0.1 [$-$0.3, 0.1] & +3.7 [2.9, 4.5] \\
+3, small often & 84.3 $\pm$ 2.8 & 85.5 $\pm$ 2.6 & +1.3 [1.0, 1.6] & +3.0 [2.1, 4.0] & $-$0.1 [$-$0.3, 0.0] & +1.0 [0.8, 1.3] \\
+\bottomrule
+\end{tabular}}
+\end{table}
